@@ -35,6 +35,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Lock
@@ -455,6 +457,7 @@ private fun CompactSingleScrollWorkspace(
     val cachedPreview = remember(state.previewBitmap) {
         state.previewBitmap?.asImageBitmap()
     }
+    var showAdvancedTuning by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         WorkspaceTopBar(
@@ -524,49 +527,85 @@ private fun CompactSingleScrollWorkspace(
                 }
             }
 
-            item(key = "filter_strip") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Image filter",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        ImageFilterMode.entries.forEach { mode ->
-                            val locked = mode.requiresPro && !isPro
-                            FilterChip(
-                                selected = activePage?.filterMode == mode,
-                                onClick = { onApplyFilter(mode) },
-                                label = { Text(mode.label) },
-                                leadingIcon = if (locked) {
-                                    { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                                } else null
+            item(key = "advanced_tuning") {
+                Surface(
+                    shape = BlueprintShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showAdvancedTuning = !showAdvancedTuning }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "Advanced OCR tuning",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                Text(
+                                    text = "Auto: ${activePage?.filterMode?.label ?: "Smart Clean"} • ${activePage?.layoutMode?.label ?: "Smart Dual"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                if (showAdvancedTuning) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (showAdvancedTuning) "Collapse advanced tuning" else "Expand advanced tuning"
                             )
                         }
-                    }
-                }
-            }
 
-            item(key = "layout_strip") {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Layout mode",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        OcrLayoutMode.entries.forEach { layout ->
-                            FilterChip(
-                                selected = activePage?.layoutMode == layout,
-                                onClick = { onApplyLayout(layout) },
-                                label = { Text(layout.label) }
-                            )
+                        if (showAdvancedTuning) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Image filter",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    ImageFilterMode.entries.forEach { mode ->
+                                        val locked = mode.requiresPro && !isPro
+                                        FilterChip(
+                                            selected = activePage?.filterMode == mode,
+                                            onClick = { onApplyFilter(mode) },
+                                            label = { Text(mode.label) },
+                                            leadingIcon = if (locked) {
+                                                { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                            } else null
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = "Layout mode",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    OcrLayoutMode.entries.forEach { layout ->
+                                        FilterChip(
+                                            selected = activePage?.layoutMode == layout,
+                                            onClick = { onApplyLayout(layout) },
+                                            label = { Text(layout.label) }
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -719,6 +758,7 @@ private fun DesktopImageInspector(
     val cachedPreview = remember(state.previewBitmap) {
         state.previewBitmap?.asImageBitmap()
     }
+    var showAdvancedTuning by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier

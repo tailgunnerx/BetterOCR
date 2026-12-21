@@ -29,9 +29,10 @@ enum class ExportFormat(
     val requiresPro: Boolean
 ) {
     TXT("Plain Text (.txt)", "txt", "text/plain", requiresPro = false),
-    MARKDOWN("Markdown (.md)", "md", "text/markdown", requiresPro = true),
+    TEXT_PDF("PDF — Extracted Text (.pdf)", "pdf", "application/pdf", requiresPro = true),
+    SCAN_AND_TEXT_PDF("PDF — Scan + Text (.pdf)", "pdf", "application/pdf", requiresPro = true),
     DOCX("Microsoft Word (.docx)", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", requiresPro = true),
-    SEARCHABLE_PDF("Searchable PDF (.pdf)", "pdf", "application/pdf", requiresPro = true)
+    MARKDOWN("Markdown (.md)", "md", "text/markdown", requiresPro = true)
 }
 
 data class ScanPage(

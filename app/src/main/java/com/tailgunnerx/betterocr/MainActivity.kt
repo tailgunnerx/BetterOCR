@@ -205,7 +205,7 @@ class MainActivity : FragmentActivity() {
                                     }
                                     Key.S -> {
                                         viewModel.exportActiveDocument(
-                                            if (isPro) ExportFormat.SEARCHABLE_PDF else ExportFormat.TXT
+                                            if (isPro) ExportFormat.TEXT_PDF else ExportFormat.TXT
                                         )
                                         true
                                     }
