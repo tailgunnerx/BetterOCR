@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.ui.screens
+package com.tailgunnerx.betterocr.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,9 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.tailgunnerx.cipherscan.BuildConfig
-import com.tailgunnerx.cipherscan.data.OcrQualityMode
-import com.tailgunnerx.cipherscan.data.UserSettings
+import com.tailgunnerx.betterocr.BuildConfig
+import com.tailgunnerx.betterocr.data.OcrQualityMode
+import com.tailgunnerx.betterocr.data.UserSettings
 
 @Composable
 fun SettingsScreen(
@@ -70,7 +70,7 @@ fun SettingsScreen(
             ) {
                 Text("License Status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    text = if (isPro) "CipherScan Pro (Lifetime Unlocked)" else "Free Tier (Single-page Fast OCR, 10 archive scans)",
+                    text = if (isPro) "BetterOCR Pro (Lifetime Unlocked)" else "Free Tier (Single-page Fast OCR, 10 archive scans)",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 if (!isPro) {

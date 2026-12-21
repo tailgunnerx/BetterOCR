@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.billing
+package com.tailgunnerx.betterocr.billing
 
 import android.app.Activity
 import android.content.Context
@@ -146,7 +146,7 @@ private class PlayBillingBridge(
                     .build()
                 client.acknowledgePurchase(ack) { /* acknowledged */ }
             }
-            _state.update { it.copy(isPro = true, statusMessage = "CipherScan Pro unlocked!") }
+            _state.update { it.copy(isPro = true, statusMessage = "BetterOCR Pro unlocked!") }
             onProUnlocked()
         }
     }

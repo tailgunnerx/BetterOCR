@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.ui.screens
+package com.tailgunnerx.betterocr.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,8 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.tailgunnerx.cipherscan.data.FreeTierLimits
-import com.tailgunnerx.cipherscan.data.ScanDocument
+import com.tailgunnerx.betterocr.data.FreeTierLimits
+import com.tailgunnerx.betterocr.data.ScanDocument
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.billing
+package com.tailgunnerx.betterocr.billing
 
 import android.app.Activity
 import kotlinx.coroutines.flow.StateFlow
@@ -19,5 +19,5 @@ interface ProBillingBridge {
 }
 
 object ProProductIds {
-    const val PRO_LIFETIME = "cipherscan_pro_lifetime"
+    const val PRO_LIFETIME = "betterocr_pro_lifetime"
 }

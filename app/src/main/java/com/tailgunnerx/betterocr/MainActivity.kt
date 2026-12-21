@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan
+package com.tailgunnerx.betterocr
 
 import android.Manifest
 import android.content.Intent
@@ -57,17 +57,17 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import com.tailgunnerx.cipherscan.data.ExportFormat
-import com.tailgunnerx.cipherscan.data.OcrQualityMode
-import com.tailgunnerx.cipherscan.ui.AppDestination
-import com.tailgunnerx.cipherscan.ui.MainViewModel
-import com.tailgunnerx.cipherscan.ui.UiEvent
-import com.tailgunnerx.cipherscan.ui.screens.ArchiveScreen
-import com.tailgunnerx.cipherscan.ui.screens.CameraCaptureScreen
-import com.tailgunnerx.cipherscan.ui.screens.PaywallScreen
-import com.tailgunnerx.cipherscan.ui.screens.ScannerWorkspaceScreen
-import com.tailgunnerx.cipherscan.ui.screens.SettingsScreen
-import com.tailgunnerx.cipherscan.ui.theme.CipherScanTheme
+import com.tailgunnerx.betterocr.data.ExportFormat
+import com.tailgunnerx.betterocr.data.OcrQualityMode
+import com.tailgunnerx.betterocr.ui.AppDestination
+import com.tailgunnerx.betterocr.ui.MainViewModel
+import com.tailgunnerx.betterocr.ui.UiEvent
+import com.tailgunnerx.betterocr.ui.screens.ArchiveScreen
+import com.tailgunnerx.betterocr.ui.screens.CameraCaptureScreen
+import com.tailgunnerx.betterocr.ui.screens.PaywallScreen
+import com.tailgunnerx.betterocr.ui.screens.ScannerWorkspaceScreen
+import com.tailgunnerx.betterocr.ui.screens.SettingsScreen
+import com.tailgunnerx.betterocr.ui.theme.BetterOcrTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
@@ -83,7 +83,7 @@ class MainActivity : FragmentActivity() {
         val hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
 
         setContent {
-            CipherScanTheme {
+            BetterOcrTheme {
                 val windowSize = calculateWindowSizeClass(this)
                 val isExpanded = windowSize.widthSizeClass != WindowWidthSizeClass.Compact
 
@@ -158,7 +158,7 @@ class MainActivity : FragmentActivity() {
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Icon(Icons.Default.Lock, contentDescription = null)
-                            Text("CipherScan Vault Locked", style = MaterialTheme.typography.headlineSmall)
+                            Text("BetterOCR Vault Locked", style = MaterialTheme.typography.headlineSmall)
                             Button(
                                 onClick = {
                                     promptBiometricUnlock(
@@ -172,7 +172,7 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                     }
-                    return@CipherScanTheme
+                    return@BetterOcrTheme
                 }
 
                 val openCameraAction = {
@@ -392,7 +392,7 @@ class MainActivity : FragmentActivity() {
             }
         )
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock CipherScan Vault")
+            .setTitle("Unlock BetterOCR Vault")
             .setSubtitle("Authenticate to access your offline documents")
             .setAllowedAuthenticators(authenticators)
             .build()

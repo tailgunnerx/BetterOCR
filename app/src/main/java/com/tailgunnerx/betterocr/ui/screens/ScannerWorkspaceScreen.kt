@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.ui.screens
+package com.tailgunnerx.betterocr.ui.screens
 
 import android.content.ClipDescription
 import android.net.Uri
@@ -35,8 +35,8 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.NoteAdd
-import androidx.compose.material.icons.filled.RotateRight
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AssistChip
@@ -75,10 +75,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.tailgunnerx.cipherscan.data.ExportFormat
-import com.tailgunnerx.cipherscan.data.ImageFilterMode
-import com.tailgunnerx.cipherscan.data.ScanDocument
-import com.tailgunnerx.cipherscan.ui.WorkspaceUiState
+import com.tailgunnerx.betterocr.data.ExportFormat
+import com.tailgunnerx.betterocr.data.ImageFilterMode
+import com.tailgunnerx.betterocr.data.ScanDocument
+import com.tailgunnerx.betterocr.ui.WorkspaceUiState
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -393,7 +393,7 @@ private fun DocumentPreviewPane(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     IconButton(onClick = onRotatePage) {
-                        Icon(Icons.Default.RotateRight, contentDescription = "Rotate 90° (Ctrl+R)")
+                        Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate 90° (Ctrl+R)")
                     }
                     if (hasCamera) {
                         IconButton(onClick = onOpenCamera) {
@@ -514,7 +514,7 @@ private fun ExtractedTextPane(
                 )
                 Spacer(Modifier.width(8.dp))
                 IconButton(onClick = onNewDocument) {
-                    Icon(Icons.Default.NoteAdd, contentDescription = "New Scan")
+                    Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = "New Scan")
                 }
             }
 

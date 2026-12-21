@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.ui.screens
+package com.tailgunnerx.betterocr.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.Button
@@ -28,7 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.tailgunnerx.cipherscan.billing.BillingUiState
+import com.tailgunnerx.betterocr.billing.BillingUiState
 
 @Composable
 fun PaywallScreen(
@@ -57,10 +57,10 @@ fun PaywallScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
             Text(
-                text = "CipherScan Pro",
+                text = "BetterOCR Pro",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
             )
@@ -128,7 +128,7 @@ fun PaywallScreen(
         if (isPro) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                 Text(
-                    text = "CipherScan Pro is unlocked on this device. Thank you for supporting privacy-first software!",
+                    text = "BetterOCR Pro is unlocked on this device. Thank you for supporting privacy-first software!",
                     modifier = Modifier.padding(16.dp),
                     style = MaterialTheme.typography.titleSmall
                 )

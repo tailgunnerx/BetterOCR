@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.data
+package com.tailgunnerx.betterocr.data
 
 import java.util.UUID
 

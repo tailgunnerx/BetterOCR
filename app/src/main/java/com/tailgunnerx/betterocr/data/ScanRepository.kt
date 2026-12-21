@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.data
+package com.tailgunnerx.betterocr.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -16,7 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-private val Context.settingsDataStore by preferencesDataStore(name = "cipherscan_prefs")
+private val Context.settingsDataStore by preferencesDataStore(name = "betterocr_prefs")
 
 data class UserSettings(
     val isProUnlocked: Boolean = false,

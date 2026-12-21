@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.ui
+package com.tailgunnerx.betterocr.ui
 
 import android.app.Activity
 import android.app.Application
@@ -8,19 +8,19 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.tailgunnerx.cipherscan.billing.BillingBridgeFactory
-import com.tailgunnerx.cipherscan.billing.BillingUiState
-import com.tailgunnerx.cipherscan.data.ExportFormat
-import com.tailgunnerx.cipherscan.data.FreeTierLimits
-import com.tailgunnerx.cipherscan.data.ImageFilterMode
-import com.tailgunnerx.cipherscan.data.OcrQualityMode
-import com.tailgunnerx.cipherscan.data.ScanDocument
-import com.tailgunnerx.cipherscan.data.ScanPage
-import com.tailgunnerx.cipherscan.data.ScanRepository
-import com.tailgunnerx.cipherscan.data.UserSettings
-import com.tailgunnerx.cipherscan.ocr.DocumentExporter
-import com.tailgunnerx.cipherscan.ocr.ImagePreprocessor
-import com.tailgunnerx.cipherscan.ocr.TesseractOcrEngine
+import com.tailgunnerx.betterocr.billing.BillingBridgeFactory
+import com.tailgunnerx.betterocr.billing.BillingUiState
+import com.tailgunnerx.betterocr.data.ExportFormat
+import com.tailgunnerx.betterocr.data.FreeTierLimits
+import com.tailgunnerx.betterocr.data.ImageFilterMode
+import com.tailgunnerx.betterocr.data.OcrQualityMode
+import com.tailgunnerx.betterocr.data.ScanDocument
+import com.tailgunnerx.betterocr.data.ScanPage
+import com.tailgunnerx.betterocr.data.ScanRepository
+import com.tailgunnerx.betterocr.data.UserSettings
+import com.tailgunnerx.betterocr.ocr.DocumentExporter
+import com.tailgunnerx.betterocr.ocr.ImagePreprocessor
+import com.tailgunnerx.betterocr.ocr.TesseractOcrEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -145,7 +145,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!isPro && (existingCount + uris.size) > FreeTierLimits.MAX_FREE_BATCH_PAGES) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "Multi-page batch scanning is a CipherScan Pro feature. Free tier supports single-page scans."
+                paywallReason = "Multi-page batch scanning is a BetterOCR Pro feature. Free tier supports single-page scans."
             )
             return
         }
@@ -246,7 +246,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (filter.requiresPro && !isPro) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "${filter.label} image enhancement is part of CipherScan Pro."
+                paywallReason = "${filter.label} image enhancement is part of BetterOCR Pro."
             )
             return
         }
@@ -320,7 +320,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (format.requiresPro && !isPro) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "${format.label} export unlocks with CipherScan Pro (one-time purchase)."
+                paywallReason = "${format.label} export unlocks with BetterOCR Pro (one-time purchase)."
             )
             return
         }
@@ -360,7 +360,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (mode.requiresPro && !isPro) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "High-Accuracy (tessdata_best) mode requires CipherScan Pro."
+                paywallReason = "High-Accuracy (tessdata_best) mode requires BetterOCR Pro."
             )
             return
         }
@@ -371,7 +371,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (enabled && !isPro) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "Biometric Vault Lock is a CipherScan Pro privacy feature."
+                paywallReason = "Biometric Vault Lock is a BetterOCR Pro privacy feature."
             )
             return
         }
@@ -382,7 +382,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (lang != "eng" && !isPro) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "Multi-language offline OCR packs unlock with CipherScan Pro."
+                paywallReason = "Multi-language offline OCR packs unlock with BetterOCR Pro."
             )
             return
         }
@@ -393,7 +393,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!isPro) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "Importing custom/high-accuracy .traineddata models requires CipherScan Pro."
+                paywallReason = "Importing custom/high-accuracy .traineddata models requires BetterOCR Pro."
             )
             return
         }

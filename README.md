@@ -1,4 +1,4 @@
-# CipherScan — 100% Offline OCR Scanner Utility
+# BetterOCR — 100% Offline OCR Scanner Utility
 
 Commercial-grade, privacy-first text extraction for **Android** and **Samsung DeX**, powered natively by **Tesseract 5 (C++ via NDK)** with permissive **Apache 2.0 / BSD** licensing.
 

@@ -1,10 +1,10 @@
-package com.tailgunnerx.cipherscan.ocr
+package com.tailgunnerx.betterocr.ocr
 
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
-import com.tailgunnerx.cipherscan.data.ExportFormat
-import com.tailgunnerx.cipherscan.data.ScanDocument
+import com.tailgunnerx.betterocr.data.ExportFormat
+import com.tailgunnerx.betterocr.data.ScanDocument
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -25,7 +25,7 @@ class DocumentExporter(
             val safeName = document.title
                 .replace(Regex("[^a-zA-Z0-9._ -]"), "_")
                 .trim()
-                .ifBlank { "cipherscan_export" }
+                .ifBlank { "betterocr_export" }
             val outFile = File(exportsDir, "$safeName.${format.extension}")
 
             when (format) {

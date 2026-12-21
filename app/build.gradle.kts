@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "com.tailgunnerx.cipherscan"
+    namespace = "com.tailgunnerx.betterocr"
     compileSdk = 36
 
     flavorDimensions += "distribution"
@@ -23,7 +23,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.tailgunnerx.cipherscan"
+        applicationId = "com.tailgunnerx.betterocr"
         minSdk = 24
         targetSdk = 36
         versionCode = 1

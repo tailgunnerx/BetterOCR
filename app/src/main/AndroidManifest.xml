@@ -20,7 +20,7 @@
         android:resizeableActivity="true"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.CipherScan">
+        android:theme="@style/Theme.BetterOCR">
 
         <!-- Samsung DeX multi-window support -->
         <meta-data
@@ -36,7 +36,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
-            android:theme="@style/Theme.CipherScan">
+            android:theme="@style/Theme.BetterOCR">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

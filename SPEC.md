@@ -1,14 +1,14 @@
-# CipherScan — Offline OCR Scanner Utility (Specification & Requirements)
+# BetterOCR — Offline OCR Scanner Utility (Specification & Requirements)
 
-> **Working Name:** `CipherScan` *(placeholder — easily renamable via `strings.xml` and `applicationId` before Play Store release)*  
-> **Package ID:** `com.tailgunnerx.cipherscan`  
+> **App Name:** `BetterOCR` *(companion to `BetterOTG`)*  
+> **Package ID:** `com.tailgunnerx.betterocr`  
 > **Platform:** Android 7.0+ (`minSdk = 24`, `targetSdk = 36`, `compileSdk = 36`) + **Samsung DeX / Tablet / ChromeOS**
 
 ---
 
 ## 1. Product Vision & Privacy Guarantee
 
-**CipherScan** is a commercial-grade, **100% offline** Android OCR scanner engineered for users who handle sensitive documents (contracts, receipts, tax records, IDs, medical notes, academic papers) and refuse cloud uploads or recurring subscriptions.
+**BetterOCR** is a commercial-grade, **100% offline** Android OCR scanner engineered for users who handle sensitive documents (contracts, receipts, tax records, IDs, medical notes, academic papers) and refuse cloud uploads or recurring subscriptions.
 
 ### Non-Negotiable Privacy Rules
 1. **Zero Cloud OCR:** All text extraction runs locally via native C++ Tesseract 5 + Leptonica compiled for Android NDK (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
@@ -41,7 +41,7 @@ Every bundled dependency uses a **permissive license** (Apache 2.0 or BSD 2-Clau
 
 ## 3. Monetization Strategy: Free vs. Pro (One-Time Purchase)
 
-Users looking for offline OCR actively reject subscriptions. CipherScan uses a **generous, ad-free Free tier** to earn trust and high Play Store ratings, paired with **one-time lifetime unlocks** for power workflows, higher accuracy, and desktop productivity.
+Users looking for offline OCR actively reject subscriptions. BetterOCR uses a **generous, ad-free Free tier** to earn trust and high Play Store ratings, paired with **one-time lifetime unlocks** for power workflows, higher accuracy, and desktop productivity.
 
 | Capability | Free Tier (User Acquisition) | Pro Unlock — One-Time (~$7.99–$11.99) |
 | :--- | :--- | :--- |
@@ -55,8 +55,8 @@ Users looking for offline OCR actively reject subscriptions. CipherScan uses a *
 | **Samsung DeX / Desktop** | Adaptive layout + basic drag-and-drop | Full split-pane batch workflow + keyboard shortcut suite + bulk export |
 
 ### Optional Secondary Tier (Future Expansion)
-- **Pro Lifetime (`cipherscan_pro_lifetime`)**: One-time unlock for everything above.
-- **Accuracy & Multi-Language Pack (`cipherscan_accuracy_pack`)** *(optional lower-priced entry tier, e.g. $3.99)*: Unlocks `tessdata_best` + extra offline languages if you want a two-step price ladder alongside the full Pro unlock.
+- **Pro Lifetime (`betterocr_pro_lifetime`)**: One-time unlock for everything above.
+- **Accuracy & Multi-Language Pack (`betterocr_accuracy_pack`)** *(optional lower-priced entry tier, e.g. $3.99)*: Unlocks `tessdata_best` + extra offline languages if you want a two-step price ladder alongside the full Pro unlock.
 
 ---
 
@@ -84,7 +84,7 @@ Users looking for offline OCR actively reject subscriptions. CipherScan uses a *
 ## 5. System Architecture
 
 ```
-app/src/main/java/com/tailgunnerx/cipherscan/
+app/src/main/java/com/tailgunnerx/betterocr/
 ├── MainActivity.kt              # Edge-to-edge, WindowSizeClass, keyboard shortcuts, Biometric gate
 ├── billing/
 │   └── EntitlementManager.kt    # Free vs Pro state, Play Billing hooks + local dev toggle
@@ -118,7 +118,7 @@ app/src/main/java/com/tailgunnerx/cipherscan/
 
 ## 7. App Naming Shortlist (Before Play Store Publish)
 
-1. **CipherScan** *(Current working title)* — Signals strong privacy & offline encryption.
+1. **BetterOCR** *(Current working title)* — Signals strong privacy & offline encryption.
 2. **LocalLens OCR** — Clear functional meaning + local-only emphasis.
 3. **VaultText** — Appeals to legal/medical/financial users storing sensitive scans.
 4. **FolioOCR** — Clean, classic document utility brand.

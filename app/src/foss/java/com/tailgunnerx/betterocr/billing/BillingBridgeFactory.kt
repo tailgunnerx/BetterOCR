@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.billing
+package com.tailgunnerx.betterocr.billing
 
 import android.app.Activity
 import android.content.Context

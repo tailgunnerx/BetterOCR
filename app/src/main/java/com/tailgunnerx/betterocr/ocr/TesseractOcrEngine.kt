@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.ocr
+package com.tailgunnerx.betterocr.ocr
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -7,8 +7,8 @@ import android.os.SystemClock
 import com.googlecode.leptonica.android.ReadFile
 import com.googlecode.tesseract.android.TessBaseAPI
 import com.googlecode.tesseract.android.TessPdfRenderer
-import com.tailgunnerx.cipherscan.data.OcrQualityMode
-import com.tailgunnerx.cipherscan.data.OcrResult
+import com.tailgunnerx.betterocr.data.OcrQualityMode
+import com.tailgunnerx.betterocr.data.OcrResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

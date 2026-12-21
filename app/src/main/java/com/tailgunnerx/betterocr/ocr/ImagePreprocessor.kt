@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.ocr
+package com.tailgunnerx.betterocr.ocr
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -10,7 +10,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
-import com.tailgunnerx.cipherscan.data.ImageFilterMode
+import com.tailgunnerx.betterocr.data.ImageFilterMode
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.max

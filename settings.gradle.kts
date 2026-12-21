@@ -21,5 +21,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CipherScan"
+rootProject.name = "BetterOCR"
 include(":app")

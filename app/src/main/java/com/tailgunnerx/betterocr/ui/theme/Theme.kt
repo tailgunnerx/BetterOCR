@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.ui.theme
+package com.tailgunnerx.betterocr.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +40,7 @@ private val LightColors = lightColorScheme(
 )
 
 @Composable
-fun CipherScanTheme(
+fun BetterOcrTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {

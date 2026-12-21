@@ -1,4 +1,4 @@
-package com.tailgunnerx.cipherscan.ui.screens
+package com.tailgunnerx.betterocr.ui.screens
 
 import android.net.Uri
 import androidx.camera.core.Camera
