@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.tailgunnerx.betterocr.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,9 +20,10 @@ import java.io.File
 private val Context.settingsDataStore by preferencesDataStore(name = "betterocr_prefs")
 
 data class UserSettings(
-    val isProUnlocked: Boolean = false,
+    val isProUnlocked: Boolean = BuildConfig.DEBUG,
     val biometricLockEnabled: Boolean = false,
-    val preferredQuality: OcrQualityMode = OcrQualityMode.FAST,
+    val preferredQuality: OcrQualityMode = if (BuildConfig.DEBUG) OcrQualityMode.BEST else OcrQualityMode.FAST,
+    val preferredLayout: OcrLayoutMode = OcrLayoutMode.SMART_AUTO,
     val selectedLanguage: String = "eng"
 )
 
@@ -35,12 +37,18 @@ class ScanRepository(private val context: Context) {
     val documents: StateFlow<List<ScanDocument>> = _documents.asStateFlow()
 
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { prefs ->
+        val defaultPro = BuildConfig.DEBUG
+        val proUnlocked = prefs[KEY_PRO_UNLOCKED] ?: defaultPro
+        val defaultQuality = if (proUnlocked) OcrQualityMode.BEST else OcrQualityMode.FAST
         UserSettings(
-            isProUnlocked = prefs[KEY_PRO_UNLOCKED] ?: false,
+            isProUnlocked = proUnlocked,
             biometricLockEnabled = prefs[KEY_BIOMETRIC_LOCK] ?: false,
             preferredQuality = prefs[KEY_QUALITY_MODE]?.let {
-                runCatching { OcrQualityMode.valueOf(it) }.getOrDefault(OcrQualityMode.FAST)
-            } ?: OcrQualityMode.FAST,
+                runCatching { OcrQualityMode.valueOf(it) }.getOrDefault(defaultQuality)
+            } ?: defaultQuality,
+            preferredLayout = prefs[KEY_LAYOUT_MODE]?.let {
+                runCatching { OcrLayoutMode.valueOf(it) }.getOrDefault(OcrLayoutMode.SMART_AUTO)
+            } ?: OcrLayoutMode.SMART_AUTO,
             selectedLanguage = prefs[KEY_LANGUAGE] ?: "eng"
         )
     }
@@ -99,7 +107,12 @@ class ScanRepository(private val context: Context) {
     }
 
     suspend fun setProUnlocked(unlocked: Boolean) {
-        context.settingsDataStore.edit { it[KEY_PRO_UNLOCKED] = unlocked }
+        context.settingsDataStore.edit {
+            it[KEY_PRO_UNLOCKED] = unlocked
+            if (unlocked) {
+                it[KEY_QUALITY_MODE] = OcrQualityMode.BEST.name
+            }
+        }
     }
 
     suspend fun setBiometricLockEnabled(enabled: Boolean) {
@@ -108,6 +121,10 @@ class ScanRepository(private val context: Context) {
 
     suspend fun setPreferredQuality(mode: OcrQualityMode) {
         context.settingsDataStore.edit { it[KEY_QUALITY_MODE] = mode.name }
+    }
+
+    suspend fun setPreferredLayout(mode: OcrLayoutMode) {
+        context.settingsDataStore.edit { it[KEY_LAYOUT_MODE] = mode.name }
     }
 
     suspend fun setSelectedLanguage(lang: String) {
@@ -127,6 +144,8 @@ class ScanRepository(private val context: Context) {
                         put("confidence", p.confidence)
                         put("rotationDegrees", p.rotationDegrees)
                         put("filterMode", p.filterMode.name)
+                        put("layoutMode", p.layoutMode.name)
+                        put("detectedSkewDegrees", p.detectedSkewDegrees.toDouble())
                     }
                 )
             }
@@ -161,30 +180,35 @@ class ScanRepository(private val context: Context) {
                         confidence = p.optInt("confidence", 0),
                         rotationDegrees = p.optInt("rotationDegrees", 0),
                         filterMode = runCatching {
-                            ImageFilterMode.valueOf(p.optString("filterMode", ImageFilterMode.ORIGINAL.name))
-                        }.getOrDefault(ImageFilterMode.ORIGINAL)
+                            ImageFilterMode.valueOf(p.optString("filterMode", ImageFilterMode.AUTO_ENHANCE.name))
+                        }.getOrDefault(ImageFilterMode.AUTO_ENHANCE),
+                        layoutMode = runCatching {
+                            OcrLayoutMode.valueOf(p.optString("layoutMode", OcrLayoutMode.SMART_AUTO.name))
+                        }.getOrDefault(OcrLayoutMode.SMART_AUTO),
+                        detectedSkewDegrees = p.optDouble("detectedSkewDegrees", 0.0).toFloat()
                     )
                 )
             }
         }
         return ScanDocument(
             id = obj.optString("id"),
-            title = obj.optString("title", "Untitled Scan"),
+            title = obj.optString("title", "Untitled scan"),
             createdAtMillis = obj.optLong("createdAtMillis", System.currentTimeMillis()),
             updatedAtMillis = obj.optLong("updatedAtMillis", System.currentTimeMillis()),
             language = obj.optString("language", "eng"),
             qualityMode = runCatching {
-                OcrQualityMode.valueOf(obj.optString("qualityMode", OcrQualityMode.FAST.name))
-            }.getOrDefault(OcrQualityMode.FAST),
+                OcrQualityMode.valueOf(obj.optString("qualityMode", OcrQualityMode.BEST.name))
+            }.getOrDefault(OcrQualityMode.BEST),
             pages = pages,
             editedText = obj.optString("editedText", "")
         )
     }
 
     companion object {
-        private val KEY_PRO_UNLOCKED = booleanPreferencesKey("pro_unlocked")
+        private val KEY_PRO_UNLOCKED = booleanPreferencesKey("pro_unlocked_v2")
         private val KEY_BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
         private val KEY_QUALITY_MODE = stringPreferencesKey("quality_mode")
+        private val KEY_LAYOUT_MODE = stringPreferencesKey("layout_mode")
         private val KEY_LANGUAGE = stringPreferencesKey("selected_language")
     }
 }

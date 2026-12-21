@@ -7,6 +7,7 @@ import android.os.SystemClock
 import com.googlecode.leptonica.android.ReadFile
 import com.googlecode.tesseract.android.TessBaseAPI
 import com.googlecode.tesseract.android.TessPdfRenderer
+import com.tailgunnerx.betterocr.data.OcrLayoutMode
 import com.tailgunnerx.betterocr.data.OcrQualityMode
 import com.tailgunnerx.betterocr.data.OcrResult
 import kotlinx.coroutines.Dispatchers
@@ -27,16 +28,16 @@ class TesseractOcrEngine(private val context: Context) {
         File(rootDirFor(mode), "tessdata").apply { mkdirs() }
 
     /**
-     * Copies bundled Apache 2.0 fast traineddata + pdf.ttf from assets to internal storage
-     * once on first launch so Tesseract runs 100% offline.
+     * Copies bundled Apache 2.0 traineddata (both Fast and Best English neural models) + pdf.ttf
+     * to internal storage once so offline OCR works immediately in Airplane Mode.
      */
     suspend fun ensureBundledDataReady() = withContext(Dispatchers.IO) {
         val fastDir = tessDataDirFor(OcrQualityMode.FAST)
         copyAssetIfMissing("tessdata_fast/eng.traineddata", File(fastDir, "eng.traineddata"))
         copyAssetIfMissing("tessdata_fast/pdf.ttf", File(fastDir, "pdf.ttf"))
 
-        // Also ensure pdf.ttf exists in best folder for searchable PDF rendering
         val bestDir = tessDataDirFor(OcrQualityMode.BEST)
+        copyAssetIfMissing("tessdata_best/eng.traineddata", File(bestDir, "eng.traineddata"))
         copyAssetIfMissing("tessdata_fast/pdf.ttf", File(bestDir, "pdf.ttf"))
     }
 
@@ -49,10 +50,6 @@ class TesseractOcrEngine(private val context: Context) {
             ?: emptyList()
     }
 
-    /**
-     * Lets Pro users import offline `.traineddata` packs (e.g., tessdata_best or other languages)
-     * directly from device storage without needing internet access.
-     */
     suspend fun importTrainedData(uri: Uri, fileName: String, mode: OcrQualityMode): String =
         withContext(Dispatchers.IO) {
             require(fileName.endsWith(".traineddata")) {
@@ -68,7 +65,9 @@ class TesseractOcrEngine(private val context: Context) {
     suspend fun recognizeBitmap(
         bitmap: Bitmap,
         language: String = "eng",
-        requestedMode: OcrQualityMode = OcrQualityMode.FAST
+        requestedMode: OcrQualityMode = OcrQualityMode.BEST,
+        layoutMode: OcrLayoutMode = OcrLayoutMode.SMART_AUTO,
+        detectedSkewDegrees: Float = 0f
     ): OcrResult = engineMutex.withLock {
         withContext(Dispatchers.Default) {
             ensureBundledDataReady()
@@ -82,19 +81,83 @@ class TesseractOcrEngine(private val context: Context) {
                 if (!initialized) {
                     error("Failed to initialize Tesseract engine for '$language' (${effectiveMode.label}).")
                 }
-                tess.pageSegMode = TessBaseAPI.PageSegMode.PSM_AUTO
-                tess.setImage(bitmap)
-                val text = tess.utF8Text?.trim().orEmpty()
-                val confidence = tess.meanConfidence()
+                // Android Bitmaps omit DPI metadata; explicitly hint 300 DPI for accurate LSTM glyph scaling
+                tess.setVariable("user_defined_dpi", "300")
+                tess.setVariable("preserve_interword_spaces", "1")
+
+                val bestCandidate = when (layoutMode) {
+                    OcrLayoutMode.DOCUMENT -> runPass(tess, bitmap, TessBaseAPI.PageSegMode.PSM_AUTO)
+                    OcrLayoutMode.SPARSE_LABELS -> runPass(tess, bitmap, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
+                    OcrLayoutMode.SINGLE_BLOCK -> runPass(tess, bitmap, TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)
+                    OcrLayoutMode.SMART_AUTO -> {
+                        val candidates = mutableListOf<PassCandidate>()
+                        val docPass = runPass(tess, bitmap, TessBaseAPI.PageSegMode.PSM_AUTO)
+                        candidates += docPass
+
+                        // If page layout struggles (tilted labels, packaging, mixed backgrounds),
+                        // run sparse-text pass and Sauvola local-binarized pass, then pick cleanest output.
+                        val needsFallback = docPass.confidence < 78 || countCleanWords(docPass.text) < 8
+                        if (needsFallback) {
+                            candidates += runPass(tess, bitmap, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
+                            val sauvolaBmp = ImagePreprocessor.createSauvolaVariant(bitmap)
+                            if (sauvolaBmp != null) {
+                                try {
+                                    candidates += runPass(tess, sauvolaBmp, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
+                                } finally {
+                                    sauvolaBmp.recycle()
+                                }
+                            }
+                        }
+                        candidates.maxBy { scoreCandidate(it) }
+                    }
+                }
+
                 OcrResult(
-                    text = text,
-                    confidence = confidence,
-                    durationMs = SystemClock.elapsedRealtime() - start
+                    text = cleanOcrOutput(bestCandidate.text),
+                    confidence = bestCandidate.confidence,
+                    durationMs = SystemClock.elapsedRealtime() - start,
+                    skewDegrees = detectedSkewDegrees
                 )
             } finally {
                 tess.recycle()
             }
         }
+    }
+
+    private data class PassCandidate(val text: String, val confidence: Int)
+
+    private fun runPass(tess: TessBaseAPI, bmp: Bitmap, psm: Int): PassCandidate {
+        tess.pageSegMode = psm
+        tess.setImage(bmp)
+        val raw = tess.utF8Text?.trim().orEmpty()
+        val conf = tess.meanConfidence()
+        return PassCandidate(raw, conf)
+    }
+
+    private fun scoreCandidate(candidate: PassCandidate): Double {
+        val cleaned = cleanOcrOutput(candidate.text)
+        val words = countCleanWords(cleaned)
+        val alnumChars = cleaned.count { it.isLetterOrDigit() }
+        // Reward both high confidence and meaningful alphanumeric word yield
+        return (candidate.confidence * 1.4) + (words * 4.5) + (alnumChars * 0.25)
+    }
+
+    private fun countCleanWords(text: String): Int =
+        text.split(Regex("\\s+")).count { token ->
+            token.length >= 2 && token.count { it.isLetterOrDigit() } >= 2
+        }
+
+    private fun cleanOcrOutput(raw: String): String {
+        return raw.lines()
+            .map { it.trimEnd() }
+            .filterNot { line ->
+                // Strip single stray punctuation noise lines produced by borders/photos
+                val trimmed = line.trim()
+                trimmed.length == 1 && !trimmed[0].isLetterOrDigit()
+            }
+            .joinToString("\n")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
     }
 
     /**
@@ -105,7 +168,7 @@ class TesseractOcrEngine(private val context: Context) {
         imageFiles: List<File>,
         outputPdfFile: File,
         language: String = "eng",
-        requestedMode: OcrQualityMode = OcrQualityMode.FAST
+        requestedMode: OcrQualityMode = OcrQualityMode.BEST
     ): File = engineMutex.withLock {
         withContext(Dispatchers.IO) {
             ensureBundledDataReady()
@@ -119,6 +182,7 @@ class TesseractOcrEngine(private val context: Context) {
                 if (!tess.init(dataPath, language, TessBaseAPI.OEM_LSTM_ONLY)) {
                     error("Failed to initialize Tesseract PDF renderer.")
                 }
+                tess.setVariable("user_defined_dpi", "300")
                 tess.pageSegMode = TessBaseAPI.PageSegMode.PSM_AUTO
                 val renderer = TessPdfRenderer(tess, basePath)
                 try {

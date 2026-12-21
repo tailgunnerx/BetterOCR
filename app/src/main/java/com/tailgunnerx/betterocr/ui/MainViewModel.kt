@@ -13,6 +13,7 @@ import com.tailgunnerx.betterocr.billing.BillingUiState
 import com.tailgunnerx.betterocr.data.ExportFormat
 import com.tailgunnerx.betterocr.data.FreeTierLimits
 import com.tailgunnerx.betterocr.data.ImageFilterMode
+import com.tailgunnerx.betterocr.data.OcrLayoutMode
 import com.tailgunnerx.betterocr.data.OcrQualityMode
 import com.tailgunnerx.betterocr.data.ScanDocument
 import com.tailgunnerx.betterocr.data.ScanPage
@@ -55,7 +56,7 @@ data class WorkspaceUiState(
     val lastOcrDurationMs: Long = 0L,
     val searchQuery: String = "",
     val availableFastLanguages: List<String> = listOf("eng"),
-    val availableBestLanguages: List<String> = emptyList(),
+    val availableBestLanguages: List<String> = listOf("eng"),
     val paywallReason: String? = null
 )
 
@@ -145,7 +146,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!isPro && (existingCount + uris.size) > FreeTierLimits.MAX_FREE_BATCH_PAGES) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "Multi-page batch scanning is a BetterOCR Pro feature. Free tier supports single-page scans."
+                paywallReason = "Multi-page batch scanning is a BetterOCR Pro feature."
             )
             return
         }
@@ -154,7 +155,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     isProcessingOcr = true,
-                    ocrProgressLabel = "Preparing ${uris.size} page(s) offline…",
+                    ocrProgressLabel = "Deskewing and enhancing ${uris.size} page(s)…",
                     destination = AppDestination.SCANNER
                 )
             }
@@ -162,30 +163,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val lang = _settings.value.selectedLanguage
                 val quality = if (isPro) _settings.value.preferredQuality else OcrQualityMode.FAST
+                val layout = _settings.value.preferredLayout
                 val newPages = mutableListOf<ScanPage>()
                 var totalDuration = 0L
+                var lastPreview: Bitmap? = null
 
                 uris.forEachIndexed { idx, uri ->
                     _uiState.update {
-                        it.copy(ocrProgressLabel = "Running Tesseract 5 OCR (Page ${idx + 1}/${uris.size})…")
+                        it.copy(ocrProgressLabel = "Extracting text (${idx + 1}/${uris.size}) • ${quality.label}")
                     }
                     val destFile = File(repository.imagesDir, "scan_${UUID.randomUUID()}.jpg")
                     withContext(Dispatchers.IO) {
                         ImagePreprocessor.importUriToVault(appContext, uri, destFile)
                     }
-                    val bmp = withContext(Dispatchers.Default) {
-                        ImagePreprocessor.loadProcessedBitmap(destFile.absolutePath, 0, ImageFilterMode.ORIGINAL)
+                    val processed = withContext(Dispatchers.Default) {
+                        ImagePreprocessor.processForOcrAndPreview(
+                            destFile.absolutePath,
+                            rotationDegrees = 0,
+                            filterMode = ImageFilterMode.AUTO_ENHANCE
+                        )
                     }
                     val result = try {
-                        ocrEngine.recognizeBitmap(bmp, language = lang, requestedMode = quality)
+                        ocrEngine.recognizeBitmap(
+                            bitmap = processed.ocrBitmap,
+                            language = lang,
+                            requestedMode = quality,
+                            layoutMode = layout,
+                            detectedSkewDegrees = processed.detectedSkewDegrees
+                        )
                     } finally {
-                        bmp.recycle()
+                        processed.ocrBitmap.recycle()
                     }
+                    lastPreview?.recycle()
+                    lastPreview = processed.previewBitmap
+
                     totalDuration += result.durationMs
                     newPages += ScanPage(
                         imagePath = destFile.absolutePath,
                         extractedText = result.text,
-                        confidence = result.confidence
+                        confidence = result.confidence,
+                        filterMode = ImageFilterMode.AUTO_ENHANCE,
+                        layoutMode = layout,
+                        detectedSkewDegrees = result.skewDegrees
                     )
                 }
 
@@ -213,17 +232,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         activeDocument = updatedDoc,
                         selectedPageIndex = updatedDoc.pages.lastIndex.coerceAtLeast(0),
+                        previewBitmap = lastPreview,
                         isProcessingOcr = false,
                         ocrProgressLabel = "",
                         lastOcrDurationMs = totalDuration
                     )
                 }
-                reloadCurrentPreview()
 
                 if (!saved) {
                     _events.emit(
                         UiEvent.ShowMessage(
-                            "OCR complete! Archive limit (${FreeTierLimits.MAX_FREE_ARCHIVE_DOCS} docs) reached — upgrade to Pro for unlimited local storage."
+                            "Scan extracted. Free vault limit (${FreeTierLimits.MAX_FREE_ARCHIVE_DOCS} docs) reached."
                         )
                     )
                 }
@@ -238,15 +257,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val doc = _uiState.value.activeDocument ?: return
         val idx = _uiState.value.selectedPageIndex
         val page = doc.pages.getOrNull(idx) ?: return
-        val rotated = page.copy(rotationDegrees = (page.rotationDegrees + 90) % 360)
-        reprocessSinglePage(doc, idx, rotated)
+        reprocessSinglePage(doc, idx, page.copy(rotationDegrees = (page.rotationDegrees + 90) % 360))
     }
 
     fun applyFilterToCurrentPage(filter: ImageFilterMode) {
         if (filter.requiresPro && !isPro) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "${filter.label} image enhancement is part of BetterOCR Pro."
+                paywallReason = "${filter.label} filter is included in BetterOCR Pro."
             )
             return
         }
@@ -256,31 +274,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         reprocessSinglePage(doc, idx, page.copy(filterMode = filter))
     }
 
+    fun applyLayoutToCurrentPage(layout: OcrLayoutMode) {
+        val doc = _uiState.value.activeDocument ?: return
+        val idx = _uiState.value.selectedPageIndex
+        val page = doc.pages.getOrNull(idx) ?: return
+        viewModelScope.launch { repository.setPreferredLayout(layout) }
+        reprocessSinglePage(doc, idx, page.copy(layoutMode = layout))
+    }
+
     private fun reprocessSinglePage(doc: ScanDocument, idx: Int, updatedPage: ScanPage) {
         viewModelScope.launch {
             _uiState.update {
-                it.copy(isProcessingOcr = true, ocrProgressLabel = "Re-running offline OCR…")
+                it.copy(
+                    isProcessingOcr = true,
+                    ocrProgressLabel = "Re-scanning (${updatedPage.filterMode.label} • ${updatedPage.layoutMode.label})…"
+                )
             }
             try {
-                val bmp = withContext(Dispatchers.Default) {
-                    ImagePreprocessor.loadProcessedBitmap(
+                val processed = withContext(Dispatchers.Default) {
+                    ImagePreprocessor.processForOcrAndPreview(
                         updatedPage.imagePath,
                         updatedPage.rotationDegrees,
                         updatedPage.filterMode
                     )
                 }
                 val quality = if (isPro) _settings.value.preferredQuality else OcrQualityMode.FAST
-                val result = ocrEngine.recognizeBitmap(
-                    bitmap = bmp,
-                    language = doc.language,
-                    requestedMode = quality
-                )
+                val result = try {
+                    ocrEngine.recognizeBitmap(
+                        bitmap = processed.ocrBitmap,
+                        language = doc.language,
+                        requestedMode = quality,
+                        layoutMode = updatedPage.layoutMode,
+                        detectedSkewDegrees = processed.detectedSkewDegrees
+                    )
+                } finally {
+                    processed.ocrBitmap.recycle()
+                }
                 val finalPage = updatedPage.copy(
                     extractedText = result.text,
-                    confidence = result.confidence
+                    confidence = result.confidence,
+                    detectedSkewDegrees = result.skewDegrees
                 )
                 val newPages = doc.pages.toMutableList().apply { set(idx, finalPage) }
                 val updatedDoc = doc.copy(
+                    qualityMode = quality,
                     pages = newPages,
                     editedText = newPages.joinToString("\n\n") { it.extractedText.trim() }.trim(),
                     updatedAtMillis = System.currentTimeMillis()
@@ -289,7 +326,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         activeDocument = updatedDoc,
-                        previewBitmap = bmp,
+                        previewBitmap = processed.previewBitmap,
                         isProcessingOcr = false,
                         ocrProgressLabel = "",
                         lastOcrDurationMs = result.durationMs
@@ -320,14 +357,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (format.requiresPro && !isPro) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "${format.label} export unlocks with BetterOCR Pro (one-time purchase)."
+                paywallReason = "${format.label} export is included in BetterOCR Pro."
             )
             return
         }
         val doc = _uiState.value.activeDocument ?: return
         viewModelScope.launch {
             _uiState.update {
-                it.copy(isProcessingOcr = true, ocrProgressLabel = "Building ${format.label} offline…")
+                it.copy(isProcessingOcr = true, ocrProgressLabel = "Building ${format.label}…")
             }
             try {
                 val file = exporter.exportToFile(doc, format)
@@ -360,7 +397,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (mode.requiresPro && !isPro) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "High-Accuracy (tessdata_best) mode requires BetterOCR Pro."
+                paywallReason = "Best (tessdata_best) accuracy mode is included in BetterOCR Pro."
             )
             return
         }
@@ -371,7 +408,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (enabled && !isPro) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "Biometric Vault Lock is a BetterOCR Pro privacy feature."
+                paywallReason = "Biometric vault lock is included in BetterOCR Pro."
             )
             return
         }
@@ -382,7 +419,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (lang != "eng" && !isPro) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "Multi-language offline OCR packs unlock with BetterOCR Pro."
+                paywallReason = "Additional offline language packs are included in BetterOCR Pro."
             )
             return
         }
@@ -393,7 +430,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!isPro) {
             navigateTo(
                 AppDestination.PAYWALL,
-                paywallReason = "Importing custom/high-accuracy .traineddata models requires BetterOCR Pro."
+                paywallReason = "Importing custom .traineddata packs is included in BetterOCR Pro."
             )
             return
         }
@@ -415,7 +452,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             repository.setProUnlocked(enabled)
             _events.emit(
                 UiEvent.ShowMessage(
-                    if (enabled) "Pro Preview enabled locally." else "Switched back to Free tier."
+                    if (enabled) "Pro mode active." else "Free tier preview active."
                 )
             )
         }
@@ -431,7 +468,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val bmp = withContext(Dispatchers.Default) {
                 runCatching {
-                    ImagePreprocessor.loadProcessedBitmap(
+                    ImagePreprocessor.loadPreviewOnly(
                         page.imagePath,
                         page.rotationDegrees,
                         page.filterMode
@@ -446,7 +483,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 availableFastLanguages = ocrEngine.availableLanguages(OcrQualityMode.FAST).ifEmpty { listOf("eng") },
-                availableBestLanguages = ocrEngine.availableLanguages(OcrQualityMode.BEST)
+                availableBestLanguages = ocrEngine.availableLanguages(OcrQualityMode.BEST).ifEmpty { listOf("eng") }
             )
         }
     }

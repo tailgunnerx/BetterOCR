@@ -1,22 +1,25 @@
 package com.tailgunnerx.betterocr.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +36,8 @@ import com.tailgunnerx.betterocr.BuildConfig
 import com.tailgunnerx.betterocr.data.OcrQualityMode
 import com.tailgunnerx.betterocr.data.UserSettings
 
+private val PanelShape = RoundedCornerShape(6.dp)
+
 @Composable
 fun SettingsScreen(
     settings: UserSettings,
@@ -48,47 +53,41 @@ fun SettingsScreen(
 ) {
     var showLicensesDialog by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = "Settings & Privacy",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
+        item(key = "title") {
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
 
-        Card {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("License Status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        item(key = "license") {
+            SettingsPanel(title = "License") {
                 Text(
-                    text = if (isPro) "BetterOCR Pro (Lifetime Unlocked)" else "Free Tier (Single-page Fast OCR, 10 archive scans)",
+                    text = if (isPro) "BetterOCR Pro (Full features unlocked)" else "Free tier (Single-page Fast OCR, 10 vault scans)",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 if (!isPro) {
-                    Button(onClick = onOpenPaywall) {
-                        Text("Upgrade to Pro (One-Time Purchase)")
+                    Button(onClick = onOpenPaywall, shape = PanelShape) {
+                        Text("Upgrade to Pro")
                     }
                 }
                 if (BuildConfig.DEBUG || !BuildConfig.ENABLE_PLAY_BILLING) {
-                    HorizontalDivider()
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Dev / Preview Pro Mode", style = MaterialTheme.typography.bodyMedium)
+                            Text("Pro mode (dev build)", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "Toggle Pro gating locally during development",
+                                "Turn off to preview the Free tier & paywall",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -99,15 +98,12 @@ fun SettingsScreen(
             }
         }
 
-        Card {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("Offline Tesseract 5 Engine", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item(key = "engine") {
+            SettingsPanel(title = "Offline Tesseract 5 engine") {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OcrQualityMode.entries.forEach { mode ->
                         FilterChip(
                             selected = settings.preferredQuality == mode,
@@ -117,19 +113,24 @@ fun SettingsScreen(
                     }
                 }
                 Text(
-                    text = "Installed Fast Packs: ${fastLanguages.joinToString(", ")}",
-                    style = MaterialTheme.typography.bodySmall
+                    text = "Fast packs: ${fastLanguages.joinToString(", ")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Installed Best Packs: ${bestLanguages.ifEmpty { listOf("None imported yet") }.joinToString(", ")}",
-                    style = MaterialTheme.typography.bodySmall
+                    text = "Best packs: ${bestLanguages.joinToString(", ")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onImportTrainedData(OcrQualityMode.FAST) }) {
-                        Text("Import Fast .traineddata")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(onClick = { onImportTrainedData(OcrQualityMode.FAST) }, shape = PanelShape) {
+                        Text("Import Fast pack")
                     }
-                    OutlinedButton(onClick = { onImportTrainedData(OcrQualityMode.BEST) }) {
-                        Text("Import Best .traineddata")
+                    OutlinedButton(onClick = { onImportTrainedData(OcrQualityMode.BEST) }, shape = PanelShape) {
+                        Text("Import Best pack")
                     }
                 }
                 val allLangs = (fastLanguages + bestLanguages).distinct().sorted()
@@ -147,65 +148,53 @@ fun SettingsScreen(
             }
         }
 
-        Card {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Biometric Vault Lock", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Require fingerprint or face authentication on launch (Pro)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+        item(key = "security") {
+            SettingsPanel(title = "Vault security") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Biometric lock", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Require fingerprint or face unlock on launch",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = settings.biometricLockEnabled, onCheckedChange = onBiometricChange)
                 }
-                Switch(checked = settings.biometricLockEnabled, onCheckedChange = onBiometricChange)
             }
         }
 
-        Card {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("Compliance & Open Source Licenses", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        item(key = "compliance") {
+            SettingsPanel(title = "Open source licenses") {
                 Text(
-                    "100% permissive Apache 2.0 & BSD 2-Clause commercial-safe stack. Zero GPL/AGPL components.",
+                    "Apache 2.0 & BSD 2-Clause commercial-compliant stack. Zero GPL or AGPL dependencies.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedButton(onClick = { showLicensesDialog = true }) {
-                    Text("View Open Source Notices")
+                OutlinedButton(onClick = { showLicensesDialog = true }, shape = PanelShape) {
+                    Text("View notices")
                 }
             }
         }
-
-        Spacer(Modifier.height(16.dp))
     }
 
     if (showLicensesDialog) {
         AlertDialog(
             onDismissRequest = { showLicensesDialog = false },
-            title = { Text("Open Source Licenses") },
+            title = { Text("Open source licenses") },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("• Tesseract OCR 5 & tessdata_fast — Apache License 2.0", fontWeight = FontWeight.SemiBold)
+                    Text("• Tesseract OCR 5, tessdata_fast & tessdata_best — Apache License 2.0", fontWeight = FontWeight.SemiBold)
                     Text("• Tesseract4Android (cz.adaptech) — Apache License 2.0")
                     Text("• Leptonica Image Processing Library — BSD 2-Clause License")
                     Text("• AndroidX Jetpack, Compose, CameraX, Biometric, DataStore — Apache License 2.0")
-                    Text(
-                        "\nAll bundled third-party components permit commercial closed-source distribution under their respective Apache 2.0 and BSD 2-Clause licenses.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
                 }
             },
             confirmButton = {
@@ -214,5 +203,28 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun SettingsPanel(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        shape = PanelShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            content()
+        }
     }
 }

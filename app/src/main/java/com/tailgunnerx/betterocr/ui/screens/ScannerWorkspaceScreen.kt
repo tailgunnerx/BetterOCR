@@ -13,21 +13,24 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ContentCopy
@@ -35,18 +38,10 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.automirrored.filled.NoteAdd
-import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.WorkspacePremium
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,6 +51,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,26 +70,37 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tailgunnerx.betterocr.data.ExportFormat
 import com.tailgunnerx.betterocr.data.ImageFilterMode
+import com.tailgunnerx.betterocr.data.OcrLayoutMode
 import com.tailgunnerx.betterocr.data.ScanDocument
 import com.tailgunnerx.betterocr.ui.WorkspaceUiState
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+
+private val BlueprintShape = RoundedCornerShape(6.dp)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ScannerWorkspaceScreen(
     state: WorkspaceUiState,
+    recentDocuments: List<ScanDocument>,
     isExpanded: Boolean,
     isPro: Boolean,
     hasCamera: Boolean,
     onOpenCamera: () -> Unit,
     onPickImages: (append: Boolean) -> Unit,
     onDropImages: (List<Uri>) -> Unit,
+    onOpenDocument: (ScanDocument) -> Unit,
     onNewDocument: () -> Unit,
     onSelectPage: (Int) -> Unit,
     onRotatePage: () -> Unit,
     onApplyFilter: (ImageFilterMode) -> Unit,
+    onApplyLayout: (OcrLayoutMode) -> Unit,
     onUpdateTitle: (String) -> Unit,
     onUpdateText: (String) -> Unit,
     onExport: (ExportFormat) -> Unit,
@@ -136,6 +143,7 @@ fun ScannerWorkspaceScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .dragAndDropTarget(
                 shouldStartDragAndDrop = { event ->
                     event.mimeTypes().any { it.startsWith("image/") || it == ClipDescription.MIMETYPE_TEXT_URILIST }
@@ -144,7 +152,7 @@ fun ScannerWorkspaceScreen(
             )
             .then(
                 if (isDragHovering) {
-                    Modifier.border(3.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary)
                 } else {
                     Modifier
                 }
@@ -152,440 +160,680 @@ fun ScannerWorkspaceScreen(
     ) {
         val doc = state.activeDocument
         if (doc == null) {
-            EmptyScannerHero(
+            StartWorkspace(
+                recentDocuments = recentDocuments,
                 isExpanded = isExpanded,
                 isPro = isPro,
                 hasCamera = hasCamera,
                 onOpenCamera = onOpenCamera,
                 onPickImages = { onPickImages(false) },
+                onOpenDocument = onOpenDocument,
                 onUpgradeClick = onUpgradeClick
             )
         } else if (isExpanded) {
-            // Samsung DeX / Tablet Split-Pane Workspace
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                DocumentPreviewPane(
-                    state = state,
+            // Palantir Blueprint Split-Pane Desktop Inspector (Samsung DeX / Tablet)
+            Column(modifier = Modifier.fillMaxSize()) {
+                WorkspaceTopBar(
                     doc = doc,
+                    state = state,
                     isPro = isPro,
                     hasCamera = hasCamera,
+                    onNewDocument = onNewDocument,
                     onOpenCamera = onOpenCamera,
                     onAddPage = { onPickImages(true) },
-                    onSelectPage = onSelectPage,
                     onRotatePage = onRotatePage,
-                    onApplyFilter = onApplyFilter,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                )
-                ExtractedTextPane(
-                    state = state,
-                    doc = doc,
-                    isPro = isPro,
-                    onNewDocument = onNewDocument,
-                    onUpdateTitle = onUpdateTitle,
-                    onUpdateText = onUpdateText,
                     onExport = onExport,
-                    onCopiedToast = onCopiedToast,
-                    modifier = Modifier
-                        .weight(1.1f)
-                        .fillMaxHeight()
+                    onCopiedToast = onCopiedToast
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                Row(modifier = Modifier.fillMaxSize()) {
+                    DesktopImageInspector(
+                        state = state,
+                        doc = doc,
+                        isPro = isPro,
+                        onSelectPage = onSelectPage,
+                        onApplyFilter = onApplyFilter,
+                        onApplyLayout = onApplyLayout,
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .fillMaxHeight()
+                    )
+                    VerticalDivider(color = MaterialTheme.colorScheme.outline)
+                    DesktopTextInspector(
+                        doc = doc,
+                        onUpdateTitle = onUpdateTitle,
+                        onUpdateText = onUpdateText,
+                        modifier = Modifier
+                            .weight(1.05f)
+                            .fillMaxHeight()
+                    )
+                }
             }
         } else {
-            // Phone Compact Single-Column Workspace
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                DocumentPreviewPane(
-                    state = state,
-                    doc = doc,
-                    isPro = isPro,
-                    hasCamera = hasCamera,
-                    onOpenCamera = onOpenCamera,
-                    onAddPage = { onPickImages(true) },
-                    onSelectPage = onSelectPage,
-                    onRotatePage = onRotatePage,
-                    onApplyFilter = onApplyFilter,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                ExtractedTextPane(
-                    state = state,
-                    doc = doc,
-                    isPro = isPro,
-                    onNewDocument = onNewDocument,
-                    onUpdateTitle = onUpdateTitle,
-                    onUpdateText = onUpdateText,
-                    onExport = onExport,
-                    onCopiedToast = onCopiedToast,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(420.dp)
-                )
-            }
+            // Phone Compact Layout: single LazyColumn (zero nested scroll fighting, locked 120Hz)
+            CompactSingleScrollWorkspace(
+                state = state,
+                doc = doc,
+                isPro = isPro,
+                hasCamera = hasCamera,
+                onNewDocument = onNewDocument,
+                onOpenCamera = onOpenCamera,
+                onAddPage = { onPickImages(true) },
+                onSelectPage = onSelectPage,
+                onRotatePage = onRotatePage,
+                onApplyFilter = onApplyFilter,
+                onApplyLayout = onApplyLayout,
+                onUpdateTitle = onUpdateTitle,
+                onUpdateText = onUpdateText,
+                onExport = onExport,
+                onCopiedToast = onCopiedToast
+            )
         }
 
         if (state.isProcessingOcr) {
             Surface(
-                color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f),
+                color = MaterialTheme.colorScheme.background.copy(alpha = 0.82f),
                 modifier = Modifier.fillMaxSize()
             ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Card(shape = RoundedCornerShape(16.dp)) {
-                        Column(
-                            modifier = Modifier.padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CircularProgressIndicator()
-                            Text(
-                                text = state.ocrProgressLabel.ifBlank { "Running offline OCR…" },
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text = "100% On-Device • Tesseract 5 NDK",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyScannerHero(
-    isExpanded: Boolean,
-    isPro: Boolean,
-    hasCamera: Boolean,
-    onOpenCamera: () -> Unit,
-    onPickImages: () -> Unit,
-    onUpgradeClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    Icons.Default.Shield,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Text(
-                    text = "100% OFFLINE • AIRPLANE-MODE READY",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
-        }
-
-        Spacer(Modifier.height(20.dp))
-        Text(
-            text = "Private Document OCR",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = if (isExpanded) {
-                "Drop images directly from Samsung DeX My Files, import from storage (Ctrl+O), or capture with camera. Zero cloud uploads."
-            } else {
-                "Extract text locally with Tesseract 5 C++. No accounts, no cloud uploads, no subscriptions."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Spacer(Modifier.height(28.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (hasCamera) {
-                Button(onClick = onOpenCamera) {
-                    Icon(Icons.Default.CameraAlt, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Scan Camera")
-                }
-            }
-            FilledTonalButton(onClick = onPickImages) {
-                Icon(Icons.Default.FileOpen, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (isExpanded) "Import Images (Ctrl+O)" else "Import Image")
-            }
-        }
-
-        if (!isPro) {
-            Spacer(Modifier.height(24.dp))
-            OutlinedButton(onClick = onUpgradeClick) {
-                Icon(Icons.Default.WorkspacePremium, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Unlock Pro — Batch, Searchable PDF, DOCX & Best Accuracy")
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DocumentPreviewPane(
-    state: WorkspaceUiState,
-    doc: ScanDocument,
-    isPro: Boolean,
-    hasCamera: Boolean,
-    onOpenCamera: () -> Unit,
-    onAddPage: () -> Unit,
-    onSelectPage: (Int) -> Unit,
-    onRotatePage: () -> Unit,
-    onApplyFilter: (ImageFilterMode) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val activePage = doc.pages.getOrNull(state.selectedPageIndex)
-
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Page ${state.selectedPageIndex + 1} of ${doc.pages.size}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    IconButton(onClick = onRotatePage) {
-                        Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate 90° (Ctrl+R)")
-                    }
-                    if (hasCamera) {
-                        IconButton(onClick = onOpenCamera) {
-                            Icon(Icons.Default.CameraAlt, contentDescription = "Camera Capture")
-                        }
-                    }
-                    AssistChip(
-                        onClick = onAddPage,
-                        label = { Text(if (isPro) "Add Page" else "Add Page (Pro)") },
-                        leadingIcon = {
-                            Icon(
-                                if (isPro) Icons.Default.Add else Icons.Default.Lock,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    )
-                }
-            }
-
-            if (doc.pages.size > 1) {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    doc.pages.forEachIndexed { idx, _ ->
-                        FilterChip(
-                            selected = idx == state.selectedPageIndex,
-                            onClick = { onSelectPage(idx) },
-                            label = { Text("P${idx + 1}") }
-                        )
-                    }
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(260.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                val bmp = state.previewBitmap
-                if (bmp != null) {
-                    Image(
-                        bitmap = bmp.asImageBitmap(),
-                        contentDescription = "Scanned page preview",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit
-                    )
-                } else {
-                    Icon(
-                        Icons.Default.Description,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                ImageFilterMode.entries.forEach { mode ->
-                    val locked = mode.requiresPro && !isPro
-                    FilterChip(
-                        selected = activePage?.filterMode == mode,
-                        onClick = { onApplyFilter(mode) },
-                        label = { Text(mode.label) },
-                        leadingIcon = if (locked) {
-                            { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                        } else null
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExtractedTextPane(
-    state: WorkspaceUiState,
-    doc: ScanDocument,
-    isPro: Boolean,
-    onNewDocument: () -> Unit,
-    onUpdateTitle: (String) -> Unit,
-    onUpdateText: (String) -> Unit,
-    onExport: (ExportFormat) -> Unit,
-    onCopiedToast: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val clipboard = LocalClipboardManager.current
-    var exportMenuOpen by remember { mutableStateOf(false) }
-
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = doc.title,
-                    onValueChange = onUpdateTitle,
-                    singleLine = true,
-                    label = { Text("Document Title") },
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(Modifier.width(8.dp))
-                IconButton(onClick = onNewDocument) {
-                    Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = "New Scan")
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = buildString {
-                        append("Confidence: ${doc.averageConfidence}%")
-                        if (state.lastOcrDurationMs > 0) append(" • ${state.lastOcrDurationMs} ms")
-                        append(" • ${doc.language.uppercase()}")
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(doc.combinedText))
-                            onCopiedToast()
-                        }
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Surface(
+                        shape = BlueprintShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Copy")
-                    }
-
-                    Box {
-                        Button(onClick = { exportMenuOpen = true }) {
-                            Icon(Icons.Default.IosShare, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Export")
-                        }
-                        DropdownMenu(
-                            expanded = exportMenuOpen,
-                            onDismissRequest = { exportMenuOpen = false }
+                        Row(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            ExportFormat.entries.forEach { fmt ->
-                                val locked = fmt.requiresPro && !isPro
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(if (locked) "${fmt.label} (Pro)" else fmt.label)
-                                    },
-                                    trailingIcon = if (locked) {
-                                        { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                    } else null,
-                                    onClick = {
-                                        exportMenuOpen = false
-                                        onExport(fmt)
-                                    }
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                            Column {
+                                Text(
+                                    text = state.ocrProgressLabel.ifBlank { "Running offline OCR…" },
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = "On-device Tesseract 5 + Leptonica",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
 
-            HorizontalDivider()
+@Composable
+private fun StartWorkspace(
+    recentDocuments: List<ScanDocument>,
+    isExpanded: Boolean,
+    isPro: Boolean,
+    hasCamera: Boolean,
+    onOpenCamera: () -> Unit,
+    onPickImages: () -> Unit,
+    onOpenDocument: (ScanDocument) -> Unit,
+    onUpgradeClick: () -> Unit
+) {
+    val formatter = remember { SimpleDateFormat("MMM d • HH:mm", Locale.US) }
 
-            OutlinedTextField(
-                value = doc.combinedText,
-                onValueChange = onUpdateText,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                placeholder = { Text("Extracted text appears here and is editable before exporting…") }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "header") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = if (isPro) "BetterOCR Pro" else "BetterOCR",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = if (isExpanded) {
+                            "Offline Tesseract 5 workspace • Drop images or press Ctrl+O"
+                        } else {
+                            "Offline on-device text extraction"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (!isPro) {
+                    OutlinedButton(onClick = onUpgradeClick, shape = BlueprintShape) {
+                        Text("Upgrade")
+                    }
+                }
+            }
+        }
+
+        item(key = "actions") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (hasCamera) {
+                    Button(
+                        onClick = onOpenCamera,
+                        shape = BlueprintShape,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Scan camera")
+                    }
+                }
+                OutlinedButton(
+                    onClick = onPickImages,
+                    shape = BlueprintShape,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                ) {
+                    Icon(Icons.Default.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isExpanded) "Import (Ctrl+O)" else "Import image")
+                }
+            }
+        }
+
+        item(key = "divider") {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        }
+
+        item(key = "recent_header") {
+            Text(
+                text = "Recent scans",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+
+        if (recentDocuments.isEmpty()) {
+            item(key = "empty_recent") {
+                Surface(
+                    shape = BlueprintShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "No scans yet",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = "Capture a page with your camera or import an image from storage. Everything stays locally on this device.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            items(recentDocuments.take(8), key = { it.id }) { doc ->
+                Surface(
+                    shape = BlueprintShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenDocument(doc) }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = doc.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${doc.averageConfidence}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                        Text(
+                            text = "${doc.pages.size} page(s) • ${formatter.format(Date(doc.updatedAtMillis))}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (doc.combinedText.isNotBlank()) {
+                            Text(
+                                text = doc.combinedText,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactSingleScrollWorkspace(
+    state: WorkspaceUiState,
+    doc: ScanDocument,
+    isPro: Boolean,
+    hasCamera: Boolean,
+    onNewDocument: () -> Unit,
+    onOpenCamera: () -> Unit,
+    onAddPage: () -> Unit,
+    onSelectPage: (Int) -> Unit,
+    onRotatePage: () -> Unit,
+    onApplyFilter: (ImageFilterMode) -> Unit,
+    onApplyLayout: (OcrLayoutMode) -> Unit,
+    onUpdateTitle: (String) -> Unit,
+    onUpdateText: (String) -> Unit,
+    onExport: (ExportFormat) -> Unit,
+    onCopiedToast: () -> Unit
+) {
+    val activePage = doc.pages.getOrNull(state.selectedPageIndex)
+    val cachedPreview = remember(state.previewBitmap) {
+        state.previewBitmap?.asImageBitmap()
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        WorkspaceTopBar(
+            doc = doc,
+            state = state,
+            isPro = isPro,
+            hasCamera = hasCamera,
+            onNewDocument = onNewDocument,
+            onOpenCamera = onOpenCamera,
+            onAddPage = onAddPage,
+            onRotatePage = onRotatePage,
+            onExport = onExport,
+            onCopiedToast = onCopiedToast
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+
+        // Single flat LazyColumn prevents all nested-scroll jank on phones
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .weight(1f),
+            contentPadding = PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (doc.pages.size > 1) {
+                item(key = "page_tabs") {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        doc.pages.forEachIndexed { idx, _ ->
+                            FilterChip(
+                                selected = idx == state.selectedPageIndex,
+                                onClick = { onSelectPage(idx) },
+                                label = { Text("Page ${idx + 1}") }
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "image_preview") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .clip(BlueprintShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, BlueprintShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (cachedPreview != null) {
+                        Image(
+                            bitmap = cachedPreview,
+                            contentDescription = "Scanned page preview",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                    } else {
+                        Icon(
+                            Icons.Default.Description,
+                            contentDescription = null,
+                            modifier = Modifier.size(40.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            item(key = "filter_strip") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Image filter",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ImageFilterMode.entries.forEach { mode ->
+                            val locked = mode.requiresPro && !isPro
+                            FilterChip(
+                                selected = activePage?.filterMode == mode,
+                                onClick = { onApplyFilter(mode) },
+                                label = { Text(mode.label) },
+                                leadingIcon = if (locked) {
+                                    { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                } else null
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "layout_strip") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Layout mode",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OcrLayoutMode.entries.forEach { layout ->
+                            FilterChip(
+                                selected = activePage?.layoutMode == layout,
+                                onClick = { onApplyLayout(layout) },
+                                label = { Text(layout.label) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            item(key = "metrics_row") {
+                val skew = activePage?.detectedSkewDegrees ?: 0f
+                Text(
+                    text = buildString {
+                        append("Confidence ${doc.averageConfidence}%")
+                        if (state.lastOcrDurationMs > 0) append(" • ${state.lastOcrDurationMs} ms")
+                        if (abs(skew) >= 0.6f) append(" • Deskewed ${"%.1f".format(skew)}°")
+                        append(" • ${doc.qualityMode.label}")
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+
+            item(key = "doc_title") {
+                OutlinedTextField(
+                    value = doc.title,
+                    onValueChange = onUpdateTitle,
+                    singleLine = true,
+                    label = { Text("Document title") },
+                    shape = BlueprintShape,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            item(key = "extracted_text") {
+                // Auto-expands with text instead of trapping vertical scroll in a fixed inner box
+                OutlinedTextField(
+                    value = doc.combinedText,
+                    onValueChange = onUpdateText,
+                    minLines = 8,
+                    label = { Text("Extracted text") },
+                    shape = BlueprintShape,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    placeholder = { Text("Extracted text appears here…") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceTopBar(
+    doc: ScanDocument,
+    state: WorkspaceUiState,
+    isPro: Boolean,
+    hasCamera: Boolean,
+    onNewDocument: () -> Unit,
+    onOpenCamera: () -> Unit,
+    onAddPage: () -> Unit,
+    onRotatePage: () -> Unit,
+    onExport: (ExportFormat) -> Unit,
+    onCopiedToast: () -> Unit
+) {
+    val clipboard = LocalClipboardManager.current
+    var exportMenuOpen by remember { mutableStateOf(false) }
+
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onNewDocument) {
+                    Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = "Back to scans")
+                }
+                IconButton(onClick = onRotatePage) {
+                    Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate 90°")
+                }
+                if (hasCamera) {
+                    IconButton(onClick = onOpenCamera) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = "Capture page")
+                    }
+                }
+                IconButton(onClick = onAddPage) {
+                    Icon(
+                        if (isPro) Icons.Default.Add else Icons.Default.Lock,
+                        contentDescription = "Add page to batch"
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                IconButton(
+                    onClick = {
+                        clipboard.setText(AnnotatedString(doc.combinedText))
+                        onCopiedToast()
+                    }
+                ) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy text")
+                }
+
+                Box {
+                    Button(
+                        onClick = { exportMenuOpen = true },
+                        shape = BlueprintShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Default.IosShare, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Export")
+                    }
+                    DropdownMenu(
+                        expanded = exportMenuOpen,
+                        onDismissRequest = { exportMenuOpen = false }
+                    ) {
+                        ExportFormat.entries.forEach { fmt ->
+                            val locked = fmt.requiresPro && !isPro
+                            DropdownMenuItem(
+                                text = { Text(if (locked) "${fmt.label} (Pro)" else fmt.label) },
+                                trailingIcon = if (locked) {
+                                    { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                onClick = {
+                                    exportMenuOpen = false
+                                    onExport(fmt)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DesktopImageInspector(
+    state: WorkspaceUiState,
+    doc: ScanDocument,
+    isPro: Boolean,
+    onSelectPage: (Int) -> Unit,
+    onApplyFilter: (ImageFilterMode) -> Unit,
+    onApplyLayout: (OcrLayoutMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activePage = doc.pages.getOrNull(state.selectedPageIndex)
+    val cachedPreview = remember(state.previewBitmap) {
+        state.previewBitmap?.asImageBitmap()
+    }
+
+    Column(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.background)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (doc.pages.size > 1) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                doc.pages.forEachIndexed { idx, _ ->
+                    FilterChip(
+                        selected = idx == state.selectedPageIndex,
+                        onClick = { onSelectPage(idx) },
+                        label = { Text("Page ${idx + 1}") }
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clip(BlueprintShape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, BlueprintShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (cachedPreview != null) {
+                Image(
+                    bitmap = cachedPreview,
+                    contentDescription = "Scanned page preview",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit
+                )
+            } else {
+                Icon(
+                    Icons.Default.Description,
+                    contentDescription = null,
+                    modifier = Modifier.size(48.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ImageFilterMode.entries.forEach { mode ->
+                val locked = mode.requiresPro && !isPro
+                FilterChip(
+                    selected = activePage?.filterMode == mode,
+                    onClick = { onApplyFilter(mode) },
+                    label = { Text(mode.label) },
+                    leadingIcon = if (locked) {
+                        { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                    } else null
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            OcrLayoutMode.entries.forEach { layout ->
+                FilterChip(
+                    selected = activePage?.layoutMode == layout,
+                    onClick = { onApplyLayout(layout) },
+                    label = { Text(layout.label) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DesktopTextInspector(
+    doc: ScanDocument,
+    onUpdateTitle: (String) -> Unit,
+    onUpdateText: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        OutlinedTextField(
+            value = doc.title,
+            onValueChange = onUpdateTitle,
+            singleLine = true,
+            label = { Text("Document title") },
+            shape = BlueprintShape,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            text = "Confidence ${doc.averageConfidence}% • ${doc.qualityMode.label} • ${doc.language.uppercase()}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.secondary
+        )
+        OutlinedTextField(
+            value = doc.combinedText,
+            onValueChange = onUpdateText,
+            shape = BlueprintShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            placeholder = { Text("Extracted text appears here…") }
+        )
     }
 }

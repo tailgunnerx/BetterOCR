@@ -4,14 +4,22 @@ import java.util.UUID
 
 enum class OcrQualityMode(val label: String, val folderName: String, val requiresPro: Boolean) {
     FAST("Fast (tessdata_fast)", "tesseract_fast", requiresPro = false),
-    BEST("High Accuracy (tessdata_best)", "tesseract_best", requiresPro = true)
+    BEST("Best (tessdata_best)", "tesseract_best", requiresPro = true)
+}
+
+enum class OcrLayoutMode(val label: String) {
+    SMART_AUTO("Smart Auto"),
+    DOCUMENT("Document"),
+    SPARSE_LABELS("Labels & Packaging"),
+    SINGLE_BLOCK("Single Block")
 }
 
 enum class ImageFilterMode(val label: String, val requiresPro: Boolean) {
+    AUTO_ENHANCE("Auto Deskew", requiresPro = false),
     ORIGINAL("Original", requiresPro = false),
     GRAYSCALE("Grayscale", requiresPro = false),
     HIGH_CONTRAST("Crisp Contrast", requiresPro = true),
-    DOCUMENT_BW("Document B&W", requiresPro = true)
+    DOCUMENT_BW("Sauvola B&W", requiresPro = true)
 }
 
 enum class ExportFormat(
@@ -32,7 +40,9 @@ data class ScanPage(
     val extractedText: String = "",
     val confidence: Int = 0,
     val rotationDegrees: Int = 0,
-    val filterMode: ImageFilterMode = ImageFilterMode.ORIGINAL
+    val filterMode: ImageFilterMode = ImageFilterMode.AUTO_ENHANCE,
+    val layoutMode: OcrLayoutMode = OcrLayoutMode.SMART_AUTO,
+    val detectedSkewDegrees: Float = 0f
 )
 
 data class ScanDocument(
@@ -41,7 +51,7 @@ data class ScanDocument(
     val createdAtMillis: Long = System.currentTimeMillis(),
     val updatedAtMillis: Long = System.currentTimeMillis(),
     val language: String = "eng",
-    val qualityMode: OcrQualityMode = OcrQualityMode.FAST,
+    val qualityMode: OcrQualityMode = OcrQualityMode.BEST,
     val pages: List<ScanPage> = emptyList(),
     val editedText: String = ""
 ) {
@@ -57,7 +67,8 @@ data class ScanDocument(
 data class OcrResult(
     val text: String,
     val confidence: Int,
-    val durationMs: Long
+    val durationMs: Long,
+    val skewDegrees: Float = 0f
 )
 
 object FreeTierLimits {
