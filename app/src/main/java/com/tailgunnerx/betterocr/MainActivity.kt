@@ -226,10 +226,11 @@ class MainActivity : FragmentActivity() {
                 ) {
                     if (uiState.destination == AppDestination.CAMERA) {
                         CameraCaptureScreen(
-                            onCaptured = { uri ->
+                            onCaptured = { uri, cropToFrame ->
                                 viewModel.importImages(
                                     listOf(uri),
-                                    appendToCurrent = uiState.activeDocument != null && isPro
+                                    appendToCurrent = uiState.activeDocument != null && isPro,
+                                    centerCropRatio = if (cropToFrame) 0.72f else null
                                 )
                             },
                             onClose = { viewModel.navigateTo(AppDestination.SCANNER) }

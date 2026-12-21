@@ -2,6 +2,7 @@ package com.tailgunnerx.betterocr.ocr
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.os.SystemClock
 import com.googlecode.leptonica.android.ReadFile
@@ -16,6 +17,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.max
+import kotlin.math.min
 
 class TesseractOcrEngine(private val context: Context) {
 
@@ -27,10 +30,6 @@ class TesseractOcrEngine(private val context: Context) {
     private fun tessDataDirFor(mode: OcrQualityMode): File =
         File(rootDirFor(mode), "tessdata").apply { mkdirs() }
 
-    /**
-     * Copies bundled Apache 2.0 traineddata (both Fast and Best English neural models) + pdf.ttf
-     * to internal storage once so offline OCR works immediately in Airplane Mode.
-     */
     suspend fun ensureBundledDataReady() = withContext(Dispatchers.IO) {
         val fastDir = tessDataDirFor(OcrQualityMode.FAST)
         copyAssetIfMissing("tessdata_fast/eng.traineddata", File(fastDir, "eng.traineddata"))
@@ -62,6 +61,12 @@ class TesseractOcrEngine(private val context: Context) {
             fileName.removeSuffix(".traineddata")
         }
 
+    private data class RecognizedLine(
+        val text: String,
+        val avgConfidence: Float,
+        val rect: Rect
+    )
+
     suspend fun recognizeBitmap(
         bitmap: Bitmap,
         language: String = "eng",
@@ -81,40 +86,45 @@ class TesseractOcrEngine(private val context: Context) {
                 if (!initialized) {
                     error("Failed to initialize Tesseract engine for '$language' (${effectiveMode.label}).")
                 }
-                // Android Bitmaps omit DPI metadata; explicitly hint 300 DPI for accurate LSTM glyph scaling
                 tess.setVariable("user_defined_dpi", "300")
                 tess.setVariable("preserve_interword_spaces", "1")
+                // Prevent dictionary forcing background texture/glare blobs into phantom words like "Paint"
+                tess.setVariable("tessedit_enable_dict_correction", "0")
 
-                val bestCandidate = when (layoutMode) {
-                    OcrLayoutMode.DOCUMENT -> runPass(tess, bitmap, TessBaseAPI.PageSegMode.PSM_AUTO)
-                    OcrLayoutMode.SPARSE_LABELS -> runPass(tess, bitmap, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
-                    OcrLayoutMode.SINGLE_BLOCK -> runPass(tess, bitmap, TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK)
+                val mergedLines = when (layoutMode) {
+                    OcrLayoutMode.DOCUMENT -> {
+                        extractConfidentLines(tess, bitmap, TessBaseAPI.PageSegMode.PSM_AUTO, strictNoiseFilter = false)
+                    }
+
+                    OcrLayoutMode.SINGLE_BLOCK -> {
+                        extractConfidentLines(tess, bitmap, TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK, strictNoiseFilter = false)
+                    }
+
+                    OcrLayoutMode.SPARSE_LABELS -> {
+                        runDualPolarityExtraction(tess, bitmap, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
+                    }
+
                     OcrLayoutMode.SMART_AUTO -> {
-                        val candidates = mutableListOf<PassCandidate>()
-                        val docPass = runPass(tess, bitmap, TessBaseAPI.PageSegMode.PSM_AUTO)
-                        candidates += docPass
-
-                        // If page layout struggles (tilted labels, packaging, mixed backgrounds),
-                        // run sparse-text pass and Sauvola local-binarized pass, then pick cleanest output.
-                        val needsFallback = docPass.confidence < 78 || countCleanWords(docPass.text) < 8
-                        if (needsFallback) {
-                            candidates += runPass(tess, bitmap, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
-                            val sauvolaBmp = ImagePreprocessor.createSauvolaVariant(bitmap)
-                            if (sauvolaBmp != null) {
-                                try {
-                                    candidates += runPass(tess, sauvolaBmp, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
-                                } finally {
-                                    sauvolaBmp.recycle()
-                                }
-                            }
+                        // Run dual-polarity (normal + inverted) with strict per-word confidence filtering.
+                        // Captures both dark-on-light (e.g. ROGUE / 20 NICOTINE POUCHES) and
+                        // light-on-dark (e.g. WARNING: This product contains nicotine...) while
+                        // discarding low-confidence desk/wood/mousepad noise.
+                        val autoDual = runDualPolarityExtraction(tess, bitmap, TessBaseAPI.PageSegMode.PSM_AUTO)
+                        val sparseDual = if (autoDual.size < 3) {
+                            runDualPolarityExtraction(tess, bitmap, TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT)
+                        } else {
+                            emptyList()
                         }
-                        candidates.maxBy { scoreCandidate(it) }
+                        mergeLinesGeometrically(autoDual + sparseDual)
                     }
                 }
 
+                val finalText = mergedLines.joinToString("\n") { it.text }.trim()
+                val avgConf = if (mergedLines.isEmpty()) 0 else mergedLines.map { it.avgConfidence }.average().toInt()
+
                 OcrResult(
-                    text = cleanOcrOutput(bestCandidate.text),
-                    confidence = bestCandidate.confidence,
+                    text = finalText,
+                    confidence = avgConf.coerceIn(0, 100),
                     durationMs = SystemClock.elapsedRealtime() - start,
                     skewDegrees = detectedSkewDegrees
                 )
@@ -124,46 +134,145 @@ class TesseractOcrEngine(private val context: Context) {
         }
     }
 
-    private data class PassCandidate(val text: String, val confidence: Int)
-
-    private fun runPass(tess: TessBaseAPI, bmp: Bitmap, psm: Int): PassCandidate {
-        tess.pageSegMode = psm
-        tess.setImage(bmp)
-        val raw = tess.utF8Text?.trim().orEmpty()
-        val conf = tess.meanConfidence()
-        return PassCandidate(raw, conf)
-    }
-
-    private fun scoreCandidate(candidate: PassCandidate): Double {
-        val cleaned = cleanOcrOutput(candidate.text)
-        val words = countCleanWords(cleaned)
-        val alnumChars = cleaned.count { it.isLetterOrDigit() }
-        // Reward both high confidence and meaningful alphanumeric word yield
-        return (candidate.confidence * 1.4) + (words * 4.5) + (alnumChars * 0.25)
-    }
-
-    private fun countCleanWords(text: String): Int =
-        text.split(Regex("\\s+")).count { token ->
-            token.length >= 2 && token.count { it.isLetterOrDigit() } >= 2
+    private fun runDualPolarityExtraction(
+        tess: TessBaseAPI,
+        normalBitmap: Bitmap,
+        psm: Int
+    ): List<RecognizedLine> {
+        val normalLines = extractConfidentLines(tess, normalBitmap, psm, strictNoiseFilter = true)
+        val invertedBitmap = ImagePreprocessor.createInvertedBitmap(normalBitmap)
+        val invertedLines = try {
+            extractConfidentLines(tess, invertedBitmap, psm, strictNoiseFilter = true)
+        } finally {
+            invertedBitmap.recycle()
         }
-
-    private fun cleanOcrOutput(raw: String): String {
-        return raw.lines()
-            .map { it.trimEnd() }
-            .filterNot { line ->
-                // Strip single stray punctuation noise lines produced by borders/photos
-                val trimmed = line.trim()
-                trimmed.length == 1 && !trimmed[0].isLetterOrDigit()
-            }
-            .joinToString("\n")
-            .replace(Regex("\n{3,}"), "\n\n")
-            .trim()
+        return mergeLinesGeometrically(normalLines + invertedLines)
     }
 
     /**
-     * Generates a true multi-page Searchable PDF with an invisible selectable text layer
-     * using Tesseract's native Apache 2.0 TessPdfRenderer (zero GPL/AGPL libraries).
+     * Reads Tesseract's native ResultIterator word-by-word with bounding boxes and per-word
+     * confidence scores, filtering out background hallucinations (desk grain, glare, mousepads).
      */
+    private fun extractConfidentLines(
+        tess: TessBaseAPI,
+        bmp: Bitmap,
+        psm: Int,
+        strictNoiseFilter: Boolean
+    ): List<RecognizedLine> {
+        tess.pageSegMode = psm
+        tess.setImage(bmp)
+        // Trigger recognition before iterating
+        tess.utF8Text
+
+        val iter = tess.resultIterator ?: return emptyList()
+        val lines = mutableListOf<RecognizedLine>()
+        try {
+            iter.begin()
+            val wordLevel = TessBaseAPI.PageIteratorLevel.RIL_WORD
+            val lineLevel = TessBaseAPI.PageIteratorLevel.RIL_TEXTLINE
+
+            var currentWords = mutableListOf<String>()
+            var currentConfs = mutableListOf<Float>()
+            var currentRect: Rect? = null
+
+            fun flushLine() {
+                if (currentWords.isNotEmpty() && currentRect != null) {
+                    val text = currentWords.joinToString(" ").trim()
+                    val avgConf = currentConfs.average().toFloat()
+                    if (isPlausibleLine(text, avgConf, strictNoiseFilter)) {
+                        lines += RecognizedLine(text, avgConf, Rect(currentRect))
+                    }
+                }
+                currentWords = mutableListOf()
+                currentConfs = mutableListOf()
+                currentRect = null
+            }
+
+            do {
+                if (iter.isAtBeginningOf(lineLevel)) {
+                    flushLine()
+                }
+                val rawWord = iter.getUTF8Text(wordLevel)?.trim().orEmpty()
+                val conf = iter.confidence(wordLevel)
+                val rect = iter.getBoundingRect(wordLevel)
+
+                if (rect.height() >= 14 && isAcceptedWord(rawWord, conf, strictNoiseFilter)) {
+                    currentWords += rawWord
+                    currentConfs += conf
+                    currentRect = if (currentRect == null) Rect(rect) else Rect(currentRect).apply { union(rect) }
+                }
+            } while (iter.next(wordLevel))
+            flushLine()
+        } finally {
+            iter.delete()
+        }
+        return lines
+    }
+
+    private fun isAcceptedWord(word: String, confidence: Float, strict: Boolean): Boolean {
+        if (word.isBlank()) return false
+        val alnumCount = word.count { it.isLetterOrDigit() }
+        if (alnumCount == 0) return false
+
+        // Reject symbol-heavy noise like "[~~", "@)\", "~¢"
+        val symbolRatio = (word.length - alnumCount).toFloat() / word.length.toFloat()
+        if (word.length >= 3 && symbolRatio > 0.45f) return false
+
+        val minConf = when {
+            !strict -> when {
+                word.length <= 2 -> 55f
+                else -> 40f
+            }
+            word.length == 1 -> if (word[0].isDigit() || word.equals("I", true) || word.equals("a", true)) 78f else 90f
+            word.length == 2 -> 70f
+            word.length == 3 -> 64f
+            else -> 56f
+        }
+        return confidence >= minConf
+    }
+
+    private fun isPlausibleLine(text: String, avgConf: Float, strict: Boolean): Boolean {
+        if (text.isBlank()) return false
+        val alnum = text.count { it.isLetterOrDigit() }
+        if (alnum == 0) return false
+        if (!strict) return true
+        // Discard stray 1-2 character floating artifacts unless very high confidence (e.g. "6", "MG")
+        if (alnum <= 2 && avgConf < 74f) return false
+        return avgConf >= 58f
+    }
+
+    /**
+     * Deduplicates overlapping regions from Normal vs Inverted passes (keeping the higher-confidence
+     * read) and sorts surviving text lines in natural top-to-bottom reading order.
+     */
+    private fun mergeLinesGeometrically(candidates: List<RecognizedLine>): List<RecognizedLine> {
+        if (candidates.isEmpty()) return emptyList()
+        val kept = mutableListOf<RecognizedLine>()
+        val sortedByQuality = candidates.sortedByDescending { it.avgConfidence * (1f + min(it.text.length, 30) * 0.02f) }
+
+        for (candidate in sortedByQuality) {
+            val overlapsExisting = kept.any { existing -> rectsSignificantlyOverlap(existing.rect, candidate.rect) }
+            if (!overlapsExisting) {
+                kept += candidate
+            }
+        }
+        return kept.sortedWith(compareBy<RecognizedLine> { it.rect.top / 24 }.thenBy { it.rect.left })
+    }
+
+    private fun rectsSignificantlyOverlap(a: Rect, b: Rect): Boolean {
+        val interLeft = max(a.left, b.left)
+        val interTop = max(a.top, b.top)
+        val interRight = min(a.right, b.right)
+        val interBottom = min(a.bottom, b.bottom)
+        if (interRight <= interLeft || interBottom <= interTop) return false
+
+        val interW = (interRight - interLeft).toFloat()
+        val interH = (interBottom - interTop).toFloat()
+        val minW = min(a.width(), b.width()).coerceAtLeast(1).toFloat()
+        val minH = min(a.height(), b.height()).coerceAtLeast(1).toFloat()
+        return (interW / minW) >= 0.45f && (interH / minH) >= 0.45f
+    }
+
     suspend fun createSearchablePdf(
         imageFiles: List<File>,
         outputPdfFile: File,

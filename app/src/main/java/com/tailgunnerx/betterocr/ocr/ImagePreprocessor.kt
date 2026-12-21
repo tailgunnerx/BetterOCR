@@ -3,7 +3,11 @@ package com.tailgunnerx.betterocr.ocr
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import com.googlecode.leptonica.android.AdaptiveMap
@@ -29,14 +33,15 @@ data class ProcessedScanOutput(
 
 object ImagePreprocessor {
 
-    private const val MAX_OCR_DIMENSION = 2400
+    private const val MAX_OCR_DIMENSION = 2200
     private const val MAX_PREVIEW_DIMENSION = 960
 
-    /**
-     * Imports an image URI into app-private storage, normalizing EXIF orientation
-     * and capping huge dimensions for fast, sharp Tesseract recognition.
-     */
-    fun importUriToVault(context: Context, uri: Uri, destFile: File): File {
+    fun importUriToVault(
+        context: Context,
+        uri: Uri,
+        destFile: File,
+        centerCropRatio: Float? = null
+    ): File {
         val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: error("Unable to read selected image.")
 
@@ -69,7 +74,7 @@ object ImagePreprocessor {
         val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
             ?: error("Unsupported or corrupted image format.")
 
-        val oriented = if (exifRotation != 0) {
+        var working = if (exifRotation != 0) {
             rotateBitmap(decoded, exifRotation).also {
                 if (it !== decoded) decoded.recycle()
             }
@@ -77,17 +82,27 @@ object ImagePreprocessor {
             decoded
         }
 
-        FileOutputStream(destFile).use { out ->
-            oriented.compress(Bitmap.CompressFormat.JPEG, 94, out)
+        if (centerCropRatio != null && centerCropRatio in 0.35f..0.95f) {
+            val cropW = (working.width * centerCropRatio).toInt().coerceAtLeast(100)
+            val cropH = (working.height * centerCropRatio).toInt().coerceAtLeast(100)
+            val left = ((working.width - cropW) / 2).coerceAtLeast(0)
+            val top = ((working.height - cropH) / 2).coerceAtLeast(0)
+            val cropped = Bitmap.createBitmap(working, left, top, cropW, cropH)
+            if (cropped !== working) working.recycle()
+            working = cropped
         }
-        oriented.recycle()
+
+        FileOutputStream(destFile).use { out ->
+            working.compress(Bitmap.CompressFormat.JPEG, 94, out)
+        }
+        working.recycle()
         return destFile
     }
 
     /**
-     * Runs native C++ Leptonica preprocessing (deskew, adaptive local contrast normalization,
-     * unsharp masking, or tiled Sauvola binarization) and produces both a full-resolution OCR
-     * bitmap and a lightweight GPU-friendly preview thumbnail for 120Hz scrolling.
+     * Runs native C++ Leptonica preprocessing.
+     * Note: AUTO_ENHANCE ("Smart Clean") preserves upright orientation (never blindly rotates
+     * circular cans, packages, or desk photos). Explicit skew correction runs only in HIGH_CONTRAST ("Deskew Doc").
      */
     fun processForOcrAndPreview(
         imagePath: String,
@@ -122,27 +137,21 @@ object ImagePreprocessor {
                 ImageFilterMode.GRAYSCALE -> grayPix.also { grayPix = null }
 
                 ImageFilterMode.AUTO_ENHANCE -> {
-                    // 1. Detect page tilt via Sauvola + Leptonica Skew
-                    val deskewed = deskewGrayPix(grayPix!!) { detectedSkew = it }
-                    // 2. Local contrast normalization handles shadows, glare, and mixed colored boxes
-                    val norm = runCatching { AdaptiveMap.pixContrastNorm(deskewed) }.getOrNull()
-                    val step2 = if (norm != null) {
-                        if (deskewed !== grayPix) deskewed.recycle()
-                        norm
-                    } else {
-                        deskewed
-                    }
-                    // 3. Unsharp mask crisps up camera softness
-                    val sharp = runCatching { Enhance.unsharpMasking(step2, 5, 0.5f) }.getOrNull()
+                    // Preserve geometry (no false deskew on packaging/objects), boost local contrast + gentle sharpen
+                    val norm = runCatching { AdaptiveMap.pixContrastNorm(grayPix!!) }.getOrNull()
+                    val step1 = norm ?: grayPix!!
+                    val sharp = runCatching { Enhance.unsharpMasking(step1, 3, 0.35f) }.getOrNull()
                     if (sharp != null) {
-                        if (step2 !== grayPix) step2.recycle()
+                        if (step1 !== grayPix) step1.recycle()
                         sharp
                     } else {
-                        step2
+                        if (step1 === grayPix) grayPix = null
+                        step1
                     }
                 }
 
                 ImageFilterMode.HIGH_CONTRAST -> {
+                    // Full-page document mode: conservative deskew + background normalization + sharpen
                     val deskewed = deskewGrayPix(grayPix!!) { detectedSkew = it }
                     val bgNorm = runCatching { AdaptiveMap.backgroundNormMorph(deskewed) }.getOrNull()
                     val step2 = if (bgNorm != null) {
@@ -151,28 +160,23 @@ object ImagePreprocessor {
                     } else {
                         deskewed
                     }
-                    val sharp = runCatching { Enhance.unsharpMasking(step2, 5, 0.6f) }.getOrNull()
+                    val sharp = runCatching { Enhance.unsharpMasking(step2, 4, 0.5f) }.getOrNull()
                     if (sharp != null) {
                         if (step2 !== grayPix) step2.recycle()
                         sharp
                     } else {
+                        if (step2 === grayPix) grayPix = null
                         step2
                     }
                 }
 
                 ImageFilterMode.DOCUMENT_BW -> {
-                    val deskewed = deskewGrayPix(grayPix!!) { detectedSkew = it }
-                    val bin = runCatching { Binarize.sauvolaBinarizeTiled(deskewed) }.getOrNull()
-                        ?: runCatching { Binarize.otsuAdaptiveThreshold(deskewed) }.getOrNull()
-                    if (bin != null) {
-                        if (deskewed !== grayPix) deskewed.recycle()
-                        bin
-                    } else {
-                        deskewed
-                    }
+                    val bin = runCatching { Binarize.sauvolaBinarizeTiled(grayPix!!) }.getOrNull()
+                        ?: runCatching { Binarize.otsuAdaptiveThreshold(grayPix!!) }.getOrNull()
+                    if (bin != null) bin else grayPix.also { grayPix = null }
                 }
 
-                ImageFilterMode.ORIGINAL -> grayPix!!
+                ImageFilterMode.ORIGINAL -> grayPix.also { grayPix = null }
             }
 
             val processedBitmap = WriteFile.writeBitmap(resultPix) ?: base
@@ -197,9 +201,6 @@ object ImagePreprocessor {
         }
     }
 
-    /**
-     * Loads a lightweight preview thumbnail without re-running OCR.
-     */
     fun loadPreviewOnly(
         imagePath: String,
         rotationDegrees: Int,
@@ -213,24 +214,23 @@ object ImagePreprocessor {
     }
 
     /**
-     * Produces a Sauvola binarized variant for fallback sparse-text recognition.
+     * Inverts luminance so white-on-black / white-on-color packaging labels become
+     * crisp black-on-white text for Tesseract 5 LSTM recognition.
      */
-    fun createSauvolaVariant(source: Bitmap): Bitmap? {
-        var srcPix: Pix? = null
-        var grayPix: Pix? = null
-        var binPix: Pix? = null
-        return try {
-            srcPix = ReadFile.readBitmap(source)
-            grayPix = Convert.convertTo8(srcPix)
-            binPix = Binarize.sauvolaBinarizeTiled(grayPix)
-            WriteFile.writeBitmap(binPix)
-        } catch (_: Throwable) {
-            null
-        } finally {
-            runCatching { binPix?.recycle() }
-            runCatching { grayPix?.recycle() }
-            runCatching { srcPix?.recycle() }
-        }
+    fun createInvertedBitmap(source: Bitmap): Bitmap {
+        val invertMatrix = ColorMatrix(
+            floatArrayOf(
+                -1f, 0f, 0f, 0f, 255f,
+                0f, -1f, 0f, 0f, 255f,
+                0f, 0f, -1f, 0f, 255f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(invertMatrix) }
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return out
     }
 
     private fun deskewGrayPix(grayPix: Pix, onAngle: (Float) -> Unit): Pix {
@@ -238,7 +238,8 @@ object ImagePreprocessor {
         return try {
             binForSkew = Binarize.sauvolaBinarizeTiled(grayPix)
             val angle = Skew.findSkew(binForSkew)
-            if (abs(angle) in 0.6f..22f) {
+            // Conservative clamp: only deskew gentle document tilts, never wildly rotate scene photos
+            if (abs(angle) in 0.8f..10f) {
                 onAngle(angle)
                 Rotate.rotate(grayPix, -angle, true) ?: grayPix
             } else {

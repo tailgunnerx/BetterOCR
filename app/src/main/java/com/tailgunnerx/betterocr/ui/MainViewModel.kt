@@ -139,7 +139,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun importImages(uris: List<Uri>, appendToCurrent: Boolean = false) {
+    fun importImages(uris: List<Uri>, appendToCurrent: Boolean = false, centerCropRatio: Float? = null) {
         if (uris.isEmpty()) return
 
         val existingCount = if (appendToCurrent) _uiState.value.activeDocument?.pages?.size ?: 0 else 0
@@ -174,7 +174,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val destFile = File(repository.imagesDir, "scan_${UUID.randomUUID()}.jpg")
                     withContext(Dispatchers.IO) {
-                        ImagePreprocessor.importUriToVault(appContext, uri, destFile)
+                        ImagePreprocessor.importUriToVault(appContext, uri, destFile, centerCropRatio = centerCropRatio)
                     }
                     val processed = withContext(Dispatchers.Default) {
                         ImagePreprocessor.processForOcrAndPreview(

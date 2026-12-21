@@ -8,17 +8,17 @@ enum class OcrQualityMode(val label: String, val folderName: String, val require
 }
 
 enum class OcrLayoutMode(val label: String) {
-    SMART_AUTO("Smart Auto"),
+    SMART_AUTO("Smart Dual"),
     DOCUMENT("Document"),
     SPARSE_LABELS("Labels & Packaging"),
     SINGLE_BLOCK("Single Block")
 }
 
 enum class ImageFilterMode(val label: String, val requiresPro: Boolean) {
-    AUTO_ENHANCE("Auto Deskew", requiresPro = false),
+    AUTO_ENHANCE("Smart Clean", requiresPro = false),
     ORIGINAL("Original", requiresPro = false),
     GRAYSCALE("Grayscale", requiresPro = false),
-    HIGH_CONTRAST("Crisp Contrast", requiresPro = true),
+    HIGH_CONTRAST("Deskew Doc", requiresPro = true),
     DOCUMENT_BW("Sauvola B&W", requiresPro = true)
 }
 
